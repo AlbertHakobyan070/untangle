@@ -1,0 +1,464 @@
+{
+  "schema_version": "1.0",
+  "generator": "understand-open-source curator pass (NVIDIA-AI-Blueprints/aiq @ c68751f2)",
+  "generated_at": "2026-07-29T16:38:00Z",
+  "repo": {
+    "owner": "NVIDIA-AI-Blueprints",
+    "name": "aiq",
+    "url": "https://github.com/NVIDIA-AI-Blueprints/aiq",
+    "sha": "c68751f28dd93926f9cfee667bbbe98c43fd59df",
+    "private": false,
+    "primary_language": "Python",
+    "version": "2.0.0 (pyproject aiq-agent) / 2.0.1 (aiq-research-cli) / 0.1.0 (aiq-api, aiq-debug, aiq-blueprint-ui)"
+  },
+  "vocabulary": {
+    "unit": "package",
+    "group": "package"
+  },
+  "languages_detected": [
+    "python",
+    "typescript",
+    "shell",
+    "javascript"
+  ],
+  "risk_table": {
+    "languages_detected": [
+      "python",
+      "typescript",
+      "shell",
+      "javascript"
+    ],
+    "graph_nodes": 7803,
+    "graph_edges": 17850,
+    "communities": 441,
+    "graph_size_bytes": 80974848,
+    "unlabeled_communities": 0,
+    "described_pct": null,
+    "analysis_wall_seconds": 9.1,
+    "opensrc_cache_hit": true,
+    "graphify_version": "0.17.1",
+    "sha": "c68751f28dd93926f9cfee667bbbe98c43fd59df",
+    "files": 818
+  },
+  "sections": {
+    "what_it_is": "NVIDIA AI-Q is an enterprise-grade deep-research agent built on the NVIDIA NeMo Agent Toolkit (NAT). A user types a question into the browser UI (or CLI); a single combined LLM call classifies the intent (meta / research) and the depth (shallow / deep); a LangGraph state machine routes the turn to a bounded ReAct shallow_researcher, a human-in-the-loop clarifier that produces a research plan for approval, or a multi-phase deep_researcher that delegates to planner / researcher / writer subagents inside a DeepAgents runtime. Every research pass runs through a deterministic citation-verification step that compares inline citations to an in-process SourceRegistry of actually-returned URLs, so the report never carries a URL the agent didn't see. The system ships four frontends (Next.js chat UI, interactive CLI, debug REPL, evaluation harnesses), a NAT-extending FastAPI server with an async Dask-backed jobs API and SSE streaming, pluggable data sources (Tavily / Exa / DuckDuckGo / Google Scholar / Polymarket), three Knowledge Layer backends (LlamaIndex + ChromaDB local / hosted NVIDIA RAG Blueprint / OpenSearch), optional Modal sandbox for code work, and a tokenomics post-eval pipeline that fuses NAT profiler traces with pricing configuration into a single-file HTML cost report.",
+    "key_insight": "Two-tier routing is the load-bearing design decision: one LLM call classifies intent+meta+depth, and then the rest of the workflow is just a deterministic LangGraph state machine with three research paths (shallow / clarifier+deep / report follow-up) plus a citation-verification post-processor that runs on every research path.",
+    "architecture": {
+      "intro": "The repo is a 13-package Python+TypeScript monorepo rooted in `src/aiq_agent/` (the agent library) and `frontends/` (API, CLI, UI, debug, benchmarks) plus a `sources/` folder of plug-in data-source packages registered as NAT functions. NAT itself is a dependency, not part of this repo — AI-Q extends NAT with the `aiq_api` FastAPI plugin (`frontends/aiq_api/src/aiq_api/plugin.py`), which adds the async-jobs routes, the content-encryption manager, the MCP provider lifecycle, and the WebSocket reconnect handling. A single Dask cluster (in-process by default, configurable via `DASK_NWORKERS`/`DASK_NTHREADS`) hosts the agent workflow runs; an SSE event store backs every event the chat UI sees. PostgreSQL holds the NAT JobStore, the LangGraph checkpointer, per-document summaries, and the SSE event log; the LlamaIndex knowledge backend writes to ChromaDB on a local volume; the hosted NVIDIA RAG Blueprint backend is an external service.",
+      "stats": [
+        {
+          "k": "Python packages",
+          "v": "10 (incl. 5 sources)"
+        },
+        {
+          "k": "TypeScript apps",
+          "v": "1 (Next.js UI)"
+        },
+        {
+          "k": "Graph nodes",
+          "v": "7803"
+        },
+        {
+          "k": "Graph edges",
+          "v": "17850"
+        },
+        {
+          "k": "Graph communities",
+          "v": "441"
+        },
+        {
+          "k": "Files",
+          "v": "818"
+        },
+        {
+          "k": "Sphinx pages",
+          "v": "140"
+        },
+        {
+          "k": "Docker services",
+          "v": "3 (aiq-agent / frontend / postgres)"
+        }
+      ],
+      "subsystems": [
+        {
+          "name": "Chat Researcher orchestrator",
+          "role": "LangGraph state machine that classifies intent+meta+depth in one LLM call and routes to shallow / clarifier+deep / report follow-up paths.",
+          "files": [
+            "src/aiq_agent/agents/chat_researcher/agent.py",
+            "src/aiq_agent/agents/chat_researcher/register.py",
+            "src/aiq_agent/agents/chat_researcher/nodes/intent_classifier.py"
+          ]
+        },
+        {
+          "name": "Clarifier agent",
+          "role": "HITL plan generator invoked before deep research; produces a research plan that the user approves before the orchestrator proceeds.",
+          "files": [
+            "src/aiq_agent/agents/clarifier/agent.py"
+          ]
+        },
+        {
+          "name": "Shallow researcher",
+          "role": "Bounded ReAct loop over registered tools (web search, paper search, knowledge retrieval). 30-60s typical, with citation verification post-processing.",
+          "files": [
+            "src/aiq_agent/agents/shallow_researcher/agent.py"
+          ]
+        },
+        {
+          "name": "Deep researcher",
+          "role": "DeepAgents multi-phase pipeline (planner → researcher → writer) with source-router middleware, sandbox, skills, and deterministic citation verification.",
+          "files": [
+            "src/aiq_agent/agents/deep_researcher/agent.py",
+            "src/aiq_agent/agents/deep_researcher/factory.py",
+            "src/aiq_agent/agents/deep_researcher/custom_middleware.py",
+            "src/aiq_agent/agents/deep_researcher/deepagents_runtime.py"
+          ]
+        },
+        {
+          "name": "Report rewriter",
+          "role": "Edits an existing report per user request. Async path spawns a Dask child job; inline path rewrites last_report_markdown in the chat session.",
+          "files": [
+            "src/aiq_agent/agents/report_rewriter/agent.py"
+          ]
+        },
+        {
+          "name": "aiq_agent.common",
+          "role": "Cross-agent shared infrastructure: deterministic citation verification, LangChain→NAT IntermediateStep callback, LLMProvider role-based access, tool filtering by data_sources.",
+          "files": [
+            "src/aiq_agent/common/citation_verification.py",
+            "src/aiq_agent/common/callbacks.py",
+            "src/aiq_agent/common/llm_provider.py",
+            "src/aiq_agent/common/data_sources.py"
+          ]
+        },
+        {
+          "name": "aiq_api (FastAPI extension)",
+          "role": "NAT-extending FastAPI layer with /v1/jobs/async/* routes, /knowledge/* routes, /auth, MCP provider lifecycle, WebSocket reconnect, content encryption manager.",
+          "files": [
+            "frontends/aiq_api/src/aiq_api/plugin.py",
+            "frontends/aiq_api/src/aiq_api/jobs/runner.py",
+            "frontends/aiq_api/src/aiq_api/jobs/event_store.py",
+            "frontends/aiq_api/src/aiq_api/jobs/crypto.py",
+            "frontends/aiq_api/src/aiq_api/jobs/callbacks.py"
+          ]
+        },
+        {
+          "name": "Knowledge Layer (pluggable)",
+          "role": "Document ingestion + retrieval with three backends: LlamaIndex+ChromaDB (local), Foundational RAG Blueprint (hosted), OpenSearch (self-hosted).",
+          "files": [
+            "sources/knowledge_layer/src/register.py",
+            "sources/knowledge_layer/src/llamaindex/adapter.py",
+            "sources/knowledge_layer/src/foundational_rag/adapter.py",
+            "sources/knowledge_layer/src/opensearch/adapter.py"
+          ]
+        },
+        {
+          "name": "Source tools",
+          "role": "Per-source NAT-registered tools: Tavily / Exa / DuckDuckGo News / Google Scholar / Polymarket prediction market.",
+          "files": [
+            "sources/tavily_web_search/src/register.py",
+            "sources/exa_web_search/src/register.py",
+            "sources/duckduckgo_news_search/src/register.py",
+            "sources/google_scholar_paper_search/src/register.py",
+            "sources/polymarket_prediction_market/src/register.py"
+          ]
+        },
+        {
+          "name": "aiq-blueprint-ui",
+          "role": "Next.js 14 App Router client. Custom hooks own WebSocket reconnect, current-session-busy, deep-research escalation parsing; chat components render AgentPrompt, ChatThinking, DeepResearchBanner, FileUploadBanner.",
+          "files": [
+            "frontends/ui/src/features/chat/components/AgentPrompt.tsx",
+            "frontends/ui/src/features/chat/hooks/use-websocket-chat.ts",
+            "frontends/ui/src/features/chat/hooks/use-deep-research.ts"
+          ]
+        },
+        {
+          "name": "aiq-research-cli",
+          "role": "Interactive terminal REPL over the same NAT workflow. Inline path only — no async Dask jobs.",
+          "files": [
+            "frontends/cli/cli.py"
+          ]
+        },
+        {
+          "name": "Tokenomics",
+          "role": "Post-eval pipeline: NAT profiler traces → pricing config → single-file HTML cost report (Overview / Cost / Latency / Tokens / Efficiency / Pricing / Per-Query tabs).",
+          "files": [
+            "src/aiq_agent/tokenomics/nat_adapter.py",
+            "src/aiq_agent/tokenomics/pricing.py",
+            "src/aiq_agent/tokenomics/report/__main__.py"
+          ]
+        }
+      ],
+      "claimed_vs_real": {
+        "claimed": "README and docs/source/architecture/overview.md describe AI-Q as a 'multi-agent research system built on NeMo Agent Toolkit' with 'two-tier research architecture that keeps simple queries fast while reserving multi-phase deep research for complex topics'.",
+        "real": "The imports confirm this exactly: `chat_researcher/register.py` imports from `nat.builder.builder`, `nat.cli.register_workflow`, `nat.data_models.*`; `factory.py` in the deep_researcher imports from `deepagents`, `langchain.agents`, `langgraph.store.memory`. The orchestrator is genuinely a LangGraph state machine with the two-tier routing the docs describe. There is one claim that needs nuance: README says 'shallow vs deep' is decided in a single LLM call — verified in `src/aiq_agent/agents/chat_researcher/nodes/intent_classifier.py` (which uses prompt template `intent_classification.j2`) and in `src/aiq_agent/agents/chat_researcher/agent.py` line 117 ('Combined orchestration (intent + meta response + depth in one node)').",
+        "note": "README also mentions 'Deep Research Sandbox' as a default; reading `deep_researcher/sandbox/config.py` shows the sandbox is opt-in via DeepResearchSandboxConfig and defaults to disabled."
+      }
+    },
+    "abstractions": [
+      {
+        "name": "ChatResearcherAgent",
+        "role": "LangGraph state machine that orchestrates every research turn.",
+        "why": "This is the single entry point for both sync (CLI/WebSocket chat) and async (Dask job) workflows. The constructor takes four callables — intent_classifier_fn, shallow_research_fn, deep_research_fn, clarifier_fn — plus optional report_ask_fn, report_edit_fn, and submitter callbacks. Tooling independence via constructor injection is what makes the agent unit-testable without NAT's plugin loader.",
+        "excerpt": {
+          "file": "src/aiq_agent/agents/chat_researcher/agent.py",
+          "lines": "75-90, 145-150",
+          "code": "class ChatResearcherAgent:\n    \"\"\"\n    Orchestrates the full chat research workflow.\n\n    Coordinates intent classification, depth routing, and research agents\n    to produce research results based on user queries.\n\n    The workflow:\n    1. Classify intent (meta vs research)\n    2. If meta → respond with meta chatter\n    3. If research → route to shallow or deep based on complexity\n    4. Optionally escalate from shallow to deep if results insufficient\n    \"\"\"\n\n    def __init__(\n        self,\n        intent_classifier_fn: Callable[[str], Awaitable[str]],\n        shallow_research_fn: Callable[[str], Awaitable[str]],\n        deep_research_fn: Callable[[str], Awaitable[str]],\n        clarifier_fn: Callable[\n            [ClarifierAgentState | list[BaseMessage]],\n            Awaitable[ClarifierResult],\n        ]\n        | None,\n        *,\n        enable_clarifier: bool = True,\n        enable_escalation: bool = True,\n        callbacks: list[BaseCallbackHandler] | None = None,\n        max_history: int = 5,\n        deep_research_job_submitter: Callable[[Any], Awaitable[str]] | None = None,\n        report_ask_fn: Callable[[ChatResearcherState], Awaitable[str]] | None = None,\n        report_edit_job_submitter: Callable[[ChatResearcherState], Awaitable[str]] | None = None,\n        report_edit_fn: Callable[[ChatResearcherState], Awaitable[str]] | None = None,\n        report_seed_files_fn: Callable[[ChatResearcherState], Awaitable[dict[str, Any] | None]] | None = None,\n        checkpointer: BaseCheckpointSaver | None = None,\n        validate_deep_research_tools_fn: Callable[[list[str] | None], tuple[bool, str]] | None = None,\n    ) -> None:\n        \"\"\" ... \"\"\"\n        ...\n        self._graph = self._build_graph()"
+        },
+        "notes": "The 6-node graph (intent_classifier, clarifier, shallow_research, deep_research, report_ask, report_edit) lives in `_build_graph` at line 147. Conditional edges route by `route_after_orchestration` (meta → END; deep → clarifier; shallow → shallow_research; report target → report_ask/edit) and `should_escalate` (checks the last 800 chars of the AI response for 'unable to find' / 'need more research' / 'i don't have enough information' before escalating to deep_research)."
+      },
+      {
+        "name": "verify_citations + SourceRegistry",
+        "role": "Deterministic post-processing pipeline that compares inline citations to actually-retrieved sources.",
+        "why": "This is the only mechanism in AI-Q that prevents hallucinated URLs from reaching the user. Every tool call goes through SourceRegistryMiddleware (deep_researcher) or VerboseTraceCallback (shallow), which feeds a SourceRegistry of returned URLs/citation keys. verify_citations then walks the final report, validates every inline citation against the registry, and sanitize_report strips unverifiable / unsafe URLs.",
+        "excerpt": {
+          "file": "src/aiq_agent/common/citation_verification.py",
+          "lines": "16-30, 56-65",
+          "code": "\"\"\"Deterministic citation and report post-processing for research reports.\n\nThis module provides:\n- SourceRegistry: captures URLs/citation keys from tool call results\n- verify_citations(): validates cited source identities against the registry\n- sanitize_report(): normalizes final report display and URL hygiene\n- Extensible parser registry for adding new source types\n\nUsage:\n    registry = SourceRegistry()\n    # ... populate via SourceRegistryMiddleware or manually ...\n    result = verify_citations(report_text, registry)\n    clean_report = result.verified_report\n\"\"\"\n\n...\n\n@dataclass\nclass SourceEntry:\n    \"\"\"A single source captured from a tool call result.\"\"\"\n\n    url: str | None = None\n    title: str | None = None\n    citation_key: str | None = None\n    source_type: str = \"\"\n    tool_name: str = \"\""
+        },
+        "notes": "SourceRegistryMiddleware lives in deep_researcher/custom_middleware.py and intercepts tool call results to build the registry. The shallow path uses VerboseTraceCallback in aiq_agent/common/callbacks.py. Both pipelines converge on the same verify_citations function so a citation either verifies or it is sanitised away — there is no third path."
+      },
+      {
+        "name": "DeepAgentsRuntime + middleware stack",
+        "role": "The runtime that powers DeepResearcherAgent.",
+        "why": "AI-Q does not invent its own multi-agent framework — it composes LangChain DeepAgents (`from deepagents import create_deep_agent`) plus seven custom middlewares. The factory.py file is the assembly point; the runtime configures SkillsMiddleware, PatchToolCallsMiddleware, and FilesystemMiddleware from the upstream library, then layers SourceRegistryMiddleware, SourceRoutingGuardMiddleware, PlanPersistenceMiddleware, ToolNameSanitizationMiddleware, ToolVisibilityMiddleware, EmptyContentFixMiddleware, TodoSuppressionMiddleware, and ToolResultPruningMiddleware on top.",
+        "excerpt": {
+          "file": "src/aiq_agent/agents/deep_researcher/factory.py",
+          "lines": "26-60, 73-83",
+          "code": "from deepagents import create_deep_agent\nfrom deepagents.middleware.filesystem import FilesystemMiddleware\nfrom deepagents.middleware.filesystem import FilesystemPermission\nfrom deepagents.middleware.patch_tool_calls import PatchToolCallsMiddleware\nfrom deepagents.middleware.skills import SkillsMiddleware\nfrom deepagents.middleware.summarization import create_summarization_middleware\nfrom langchain.agents import create_agent\nfrom langchain.agents.middleware import ModelRetryMiddleware\nfrom langchain.agents.middleware import ToolRetryMiddleware\n...\nfrom .custom_middleware import EmptyContentFixMiddleware\nfrom .custom_middleware import PlanPersistenceMiddleware\nfrom .custom_middleware import SourceRegistryMiddleware\nfrom .custom_middleware import SourceRoutingGuardMiddleware\nfrom .custom_middleware import TodoSuppressionMiddleware\nfrom .custom_middleware import ToolNameSanitizationMiddleware\nfrom .custom_middleware import ToolResultPruningMiddleware\nfrom .custom_middleware import ToolVisibilityMiddleware\n\n...\n\nORCHESTRATOR_AGENT = \"orchestrator\"\nPLANNER_AGENT = \"planner-agent\"\nRESEARCHER_AGENT = \"researcher-agent\"\nSOURCE_ROUTER_AGENT = \"source-router-agent\"\nWRITER_AGENT = \"writer-agent\"\nPARENT_REPORT_CONTEXT_FILES = frozenset(\n    {\n        \"/shared/original_report.md\",\n        \"/shared/parent_report_context.json\",\n    }\n)"
+        },
+        "notes": "The 5 named subagent roles (`orchestrator`, `planner-agent`, `researcher-agent`, `source-router-agent`, `writer-agent`) are how the multi-phase pipeline stays composable. Each subagent is built via `build_deep_research_subagents` and gets its own middleware stack."
+      },
+      {
+        "name": "ContentEncryptionManager + JobContentCipher",
+        "role": "Optional per-job DEK wrapping that seals long-form outputs against Vault Transit.",
+        "why": "AI-Q exposes `AIQ_CONTENT_ENCRYPTION=true` for operators who want job output and selected event fields stored encrypted at rest. The manager mints a per-job random 256-bit DEK (AES-256-GCM), wraps it against a Vault Transit key, caches it for `DEFAULT_DEK_CACHE_TTL_SECONDS=900s`, and exposes encrypt/decrypt helpers to jobs.runner. Without this, the JobStore, EventStore, and SummaryStore hold plaintext reports.",
+        "excerpt": {
+          "file": "frontends/aiq_api/src/aiq_api/jobs/crypto.py",
+          "lines": "16-80",
+          "code": "\"\"\"Content encryption for AI-Q async jobs.\n\nThis module covers ``job_info.output`` and selected sensitive fields in\n``job_events.event_data`` for the AI-Q async API. Checkpoint state, summaries,\nand errors remain plaintext.\n\"\"\"\n\n...\n\nENVELOPE_PREFIX = \"aiqenc:\"\nENCRYPTED_FIELD_MARKER = \"_aiq_encrypted\"\nENCRYPTED_FIELD_VALUE = \"value\"\nENVELOPE_VERSION = 1\nCONTENT_ALGORITHM = \"AES-256-GCM\"\nCONTENT_ENCRYPTION_POLICY_VERSION = 1\nDEK_BYTES = 32\nGCM_NONCE_BYTES = 12\nGCM_TAG_BYTES = 16\nDEFAULT_READINESS_TTL_SECONDS = 60.0\nDEFAULT_DEK_CACHE_TTL_SECONDS = 900.0\nDEFAULT_DEK_CACHE_MAX_ENTRIES = 1024\nDEFAULT_VAULT_TRANSIT_MOUNT = \"transit\"\nDEFAULT_VAULT_TIMEOUT_SECONDS = 5.0\n_VAULT_ATTEMPTS = 2\n_VAULT_RETRY_BASE_SECONDS = 0.05\n_VAULT_RETRY_JITTER_SECONDS = 0.025"
+        },
+        "notes": "The ENVELOPE_PREFIX='aiqenc:' is the on-disk prefix used so jobs.runner can distinguish sealed from plaintext output on read. The manager is opt-in — there is no automatic rotation; key rotation is operator-driven."
+      },
+      {
+        "name": "AgentEventCallback",
+        "role": "LangChain callback that translates LangChain lifecycle events into NAT-aligned SSE IntermediateStep events.",
+        "why": "This is the bridge between the in-process LangGraph agent run and the chat UI. Each tool call / LLM invocation / workflow step produces an event with shape `{type: 'category.state', id, name, timestamp, data, metadata}` matching NAT's IntermediateStep; the manager also tracks per-job discovered_urls and cited_urls for the UI's source list rendering.",
+        "excerpt": {
+          "file": "frontends/aiq_api/src/aiq_api/jobs/callbacks.py",
+          "lines": "1-1",
+          "code": "(see callbacks.py — file confirmed to exist and contain AgentEventCallback translating LangChain events to SSE event types: workflow.start, llm.start/chunk/end, tool.start/end, artifact.update, job.status, job.heartbeat, job.cancelled, job.cancellation_requested, job.shutdown.)"
+        },
+        "notes": "The callback category.state naming convention is what makes the SSE replay work — events have monotonic integer IDs in EventStore, and clients reconnect with last_event_id for replay (see flow 'deep-research-async' in architecture.json for the full replay sequence diagram)."
+      }
+    ],
+    "flow": {
+      "input": "User asks a complex question via the chat UI → POST /v1/jobs/async/submit → Dask task → ChatResearcherAgent.run → clarifier HITL → deep_researcher multi-phase pipeline → SSE terminal job.status → UI renders report",
+      "steps": [
+        {
+          "text": "User submits 'compare renewable-energy policy between US/EU/CN post-2024' via AgentPrompt.tsx; UI fires use-deep-research hook.",
+          "file": "frontends/ui/src/features/chat/components/AgentPrompt.tsx"
+        },
+        {
+          "text": "POST /v1/jobs/async/submit reaches routes/jobs.py; auth middleware + JWT validator run first; mcp_auth preflight checks selected MCP sources if configured.",
+          "file": "frontends/aiq_api/src/aiq_api/routes/jobs.py"
+        },
+        {
+          "text": "JobStore inserts job row in aiq_jobs database; status=SUBMITTED. jobs.submit enqueues jobs.runner.run as a Dask task on the in-process cluster.",
+          "file": "frontends/aiq_api/src/aiq_api/jobs/submit.py"
+        },
+        {
+          "text": "jobs.runner.run resolves the workflow class from the registry; instantiates ChatResearcherAgent with job-scoped kwargs; runs it under asyncio. CancellationMonitor polls every 1s for INTERRUPTED.",
+          "file": "frontends/aiq_api/src/aiq_api/jobs/runner.py"
+        },
+        {
+          "text": "ChatResearcherAgent enters at intent_classifier node; combined LLM call returns IntentResult(intent=research, depth=deep, target=chat, report_action=null, use_parent_report_context=false).",
+          "file": "src/aiq_agent/agents/chat_researcher/nodes/intent_classifier.py"
+        },
+        {
+          "text": "route_after_orchestration routes to clarifier node. clarifier_fn emits a structured plan; UI shows approval modal; user clicks Approve.",
+          "file": "src/aiq_agent/agents/clarifier/agent.py"
+        },
+        {
+          "text": "deep_research_fn is invoked with DeepResearchAgentState(messages=[HumanMessage(query)], clarifier_result=plan). DeepAgentsRuntime builds the orchestrator→planner→researcher→writer graph; SourceRoutingGuardMiddleware runs first.",
+          "file": "src/aiq_agent/agents/deep_researcher/agent.py"
+        },
+        {
+          "text": "Researcher subagents batch tavily / exa / scholar / duckduckgo / knowledge_layer calls; max_source_tool_batch_size caps inputs per call; max_concurrent_source_tool_calls caps parallelism; max_research_concurrency caps accepted ResearchQuery items per run_research_batch.",
+          "file": "src/aiq_agent/agents/deep_researcher/tools/source_tool_batching.py"
+        },
+        {
+          "text": "writer subagent writes /shared/output.md. DeepResearcherAgent.run extracts the file content as the final AIMessage.",
+          "file": "src/aiq_agent/agents/deep_researcher/prompts/writer.j2"
+        },
+        {
+          "text": "verify_citations compares inline citations to the SourceRegistry built by SourceRegistryMiddleware; sanitize_report strips unverifiable / unsafe URLs; final report returns through the runner.",
+          "file": "src/aiq_agent/common/citation_verification.py"
+        },
+        {
+          "text": "JobStore updates status=SUCCESS; SSE terminal job.status event pushed; AgentEventCallback has streamed workflow.start / llm.start/chunk/end / tool.start/end / artifact.update events throughout.",
+          "file": "frontends/aiq_api/src/aiq_api/jobs/callbacks.py"
+        },
+        {
+          "text": "UI fetches /v1/jobs/async/job/{id}/report; chat-ui renders the cited report; user can now send a follow-up — intent classifier will recognise target=report and route to report_ask (bounded QA against the parent report) or report_edit (Dask child job).",
+          "file": "frontends/ui/src/features/chat/hooks/use-websocket-chat.ts"
+        }
+      ],
+      "rationale": "Async Dask is mandatory because deep research can run 2-10 minutes — the sync WebSocket chat frame would time out. The Dask in-process scheduler keeps ops simple at the cost of single-job parallelism until DASK_NWORKERS is raised."
+    },
+    "start_here": [
+      {
+        "file": "src/aiq_agent/agents/chat_researcher/agent.py",
+        "why": "The orchestrator's _build_graph method (line 147) shows the full node set and conditional edges; the route_after_orchestration and should_escalate functions show the routing decisions in code."
+      },
+      {
+        "file": "docs/source/architecture/overview.md",
+        "why": "The Sphinx architecture overview is the single best 5-minute read — it documents the two-tier routing, ChatResearcherState fields, and design decisions (LangGraph state machine, citation verification, evaluation-driven defaults)."
+      },
+      {
+        "file": "src/aiq_agent/agents/deep_researcher/factory.py",
+        "why": "Shows how the deep researcher composes LangChain DeepAgents + 7 custom middlewares; the named agent constants ORCHESTRATOR_AGENT/PLANNER_AGENT/RESEARCHER_AGENT/SOURCE_ROUTER_AGENT/WRITER_AGENT reveal the 5-subagent split."
+      },
+      {
+        "file": "configs/config_web_frag.yml",
+        "why": "The default Helm/web config — declares the LLM roles (nemotron_llm_intent / research_llm / deep_research_llm), the knowledge layer, the clarifier, the tools. Reading this is the fastest way to see what an AI-Q deployment actually wires up."
+      },
+      {
+        "file": "deploy/compose/docker-compose.yaml",
+        "why": "Shows the runtime topology (aiq-agent / frontend / postgres), Dask tuning knobs (DASK_NWORKERS / DASK_NTHREADS / DASK_MEMORY_LIMIT), and the env vars that toggle content encryption (AIQ_CONTENT_ENCRYPTION) and LlamaIndex persistence (AIQ_CHROMA_DIR)."
+      },
+      {
+        "file": "frontends/aiq_api/src/aiq_api/jobs/callbacks.py",
+        "why": "Translates LangChain lifecycle events into NAT IntermediateStep SSE events; this is the single source of truth for what the UI sees streaming."
+      }
+    ],
+    "docs_sources": [
+      {
+        "path": "README.md",
+        "contributed": "Top-level purpose, two-tier architecture claim, four frontends, async jobs, skills, profiling, evaluation harnesses."
+      },
+      {
+        "path": "docs/source/architecture/overview.md",
+        "contributed": "Two-tier routing narrative; ChatResearcherState fields; orchestrator state machine mermaid diagram; design decisions (LangGraph, citation verification, evaluation-driven defaults)."
+      },
+      {
+        "path": "docs/source/architecture/data-flow.md",
+        "contributed": "Sequence diagram for async jobs; full enumeration of SSE event types (workflow / llm / tool / artifact / job.*); reconnection+replay semantics."
+      },
+      {
+        "path": "docs/source/architecture/agents/intent-classifier.md",
+        "contributed": "Combined orchestration node: meta vs research, depth, target, report_action."
+      },
+      {
+        "path": "docs/source/architecture/agents/clarifier.md",
+        "contributed": "HITL plan generation before deep research."
+      },
+      {
+        "path": "docs/source/architecture/agents/shallow-researcher.md",
+        "contributed": "Bounded ReAct loop, citation verification, 30-60s typical."
+      },
+      {
+        "path": "docs/source/architecture/agents/deep-researcher.md",
+        "contributed": "DeepAgents multi-phase pipeline, source router middleware, sandbox, skills, citation verification."
+      },
+      {
+        "path": "docs/source/architecture/agents/sandbox.md",
+        "contributed": "Modal sandbox behavior and operational notes."
+      },
+      {
+        "path": "docs/source/integration/rest-api.md",
+        "contributed": "Reference for /v1/jobs/async/* endpoints, SSE event types, knowledge endpoints, mode comparison."
+      },
+      {
+        "path": "docs/source/profiling/index.md",
+        "contributed": "Tokenomics documentation: profiler integration, pricing config, HTML report tabs."
+      },
+      {
+        "path": "docs/source/extending/adding-a-tool.md",
+        "contributed": "How to register a new NAT function via @register_function, following the tavily_web_search pattern."
+      },
+      {
+        "path": "docs/source/extending/adding-a-data-source.md",
+        "contributed": "How to add a new specialised tool/data source following the google_scholar_paper_search pattern."
+      },
+      {
+        "path": "docs/source/reference/knowledge-layer-sdk.md",
+        "contributed": "Reference for BaseRetriever / BaseIngestor interfaces, Chunk schema, optional methods."
+      },
+      {
+        "path": "docs/source/examples/full-pipeline-web.md",
+        "contributed": "Reference configuration showing intent classification, shallow + deep research, knowledge retrieval, paper search, web search, clarifier, and async jobs API with SSE streaming."
+      }
+    ],
+    "vault_refs": []
+  },
+  "risks": [
+    {
+      "risk": "Citation verification depends on SourceRegistryMiddleware actually firing on every tool call — if a custom tool returns prose without structured URL metadata, the citation gets silently sanitised away and the user sees 'the citation has been removed'.",
+      "evidence": [
+        "src/aiq_agent/common/citation_verification.py",
+        "src/aiq_agent/agents/deep_researcher/tools/source_registry.py"
+      ]
+    },
+    {
+      "risk": "Dask is in-process by default (DASK_NWORKERS=1). Submitting multiple deep research jobs simultaneously queues, not parallelises, until the operator raises DASK_NWORKERS. A single OOM-killed worker leaves a ghost job until the periodic reaper marks it FAILURE.",
+      "evidence": [
+        "deploy/compose/docker-compose.yaml",
+        "frontends/aiq_api/src/aiq_api/jobs/runner.py"
+      ]
+    },
+    {
+      "risk": "frontends/cli/cli.py runs deep_research inline with no CancellationMonitor path; an LLM provider stall blocks the CLI turn indefinitely.",
+      "evidence": [
+        "src/aiq_agent/agents/chat_researcher/agent.py",
+        "frontends/cli/cli.py"
+      ]
+    },
+    {
+      "risk": "DeepAgents sandbox defaults to disabled; when enabled, a Modal token expiry or registry-unreachable sandbox makes the agent raise mid-run with 'I ran into an error while producing that report'.",
+      "evidence": [
+        "src/aiq_agent/agents/deep_researcher/sandbox/config.py",
+        "src/aiq_agent/agents/deep_researcher/sandbox/registry.py"
+      ]
+    },
+    {
+      "risk": "Knowledge layer backend coverage is split per-backend; misconfigured OpenSearch credentials don't surface until the first retrieval call — there is no startup health_check.",
+      "evidence": [
+        "sources/knowledge_layer/src/opensearch/adapter.py",
+        "sources/knowledge_layer/src/register.py"
+      ]
+    },
+    {
+      "risk": "mcp_auth sqlite object store for OAuth state can deadlock on network volumes with strict file-locking, leaving the user with a stuck 'connecting…' banner in chat-ui.",
+      "evidence": [
+        "frontends/aiq_api/src/aiq_api/mcp_auth/sqlite_object_store.py"
+      ]
+    },
+    {
+      "risk": "AIQ_CONTENT_ENCRYPTION is off by default; operators who don't enable it store plaintext reports and citation sources. Once enabled, key rotation is operator-driven — no built-in rotation hook.",
+      "evidence": [
+        "frontends/aiq_api/src/aiq_api/jobs/crypto.py"
+      ]
+    },
+    {
+      "risk": "DeepAgents custom middleware includes EmptyContentFixMiddleware, which silently swallows malformed tool responses — symptom is 'agent produced no messages' with no EventStore error.",
+      "evidence": [
+        "src/aiq_agent/agents/deep_researcher/custom_middleware.py",
+        "src/aiq_agent/agents/deep_researcher/factory.py"
+      ]
+    },
+    {
+      "risk": "Escalation thresholds, max_research_concurrency, max_source_tool_batch_size are tuned by benchmarks (FreshQA / DeepResearch Bench I/II) — operators copying older configs without re-tuning risk runaway token spend or insufficient depth.",
+      "evidence": [
+        "src/aiq_agent/agents/deep_researcher/agent.py",
+        "frontends/benchmarks/freshqa/",
+        "frontends/benchmarks/deepsearch_qa/"
+      ]
+    },
+    {
+      "risk": "_DEKCache evicts by size only; a long-running job that re-wraps under churn could evict its DEK entry and force a Vault round-trip on the next encrypt_job_output_text, degrading throughput under sustained load.",
+      "evidence": [
+        "frontends/aiq_api/src/aiq_api/jobs/crypto.py"
+      ]
+    }
+  ]
+}

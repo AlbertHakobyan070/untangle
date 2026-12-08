@@ -1,0 +1,1 @@
+--8<-- "docs/real-move-evaluation-protocol.md"

@@ -1,0 +1,689 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://untangle.invalid/schema/real-move-corpus.v1alpha1.schema.json",
+  "title": "Untangle internal real-move corpus v1alpha1",
+  "description": "Strict source-free WP15A development-corpus, review, descriptor, and verification-receipt shapes. Cross-document and canonical-ID rules are enforced by validate-real-moves.mjs.",
+  "oneOf": [
+    { "$ref": "#/$defs/developmentContent" },
+    { "$ref": "#/$defs/reviewManifest" },
+    { "$ref": "#/$defs/corpusDescriptor" },
+    { "$ref": "#/$defs/verificationReceipt" }
+  ],
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "boundedString": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "repoPath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^(?!/)(?![A-Za-z]:)(?!.*\\\\)(?!.*//)(?!.*(?:^|/)\\.{1,2}(?:/|$))[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
+    "objectId": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["algorithm", "value"],
+          "properties": {
+            "algorithm": { "const": "sha1" },
+            "value": { "type": "string", "pattern": "^[a-f0-9]{40}$" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["algorithm", "value"],
+          "properties": {
+            "algorithm": { "const": "sha256" },
+            "value": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+          }
+        }
+      ]
+    },
+    "semanticPolicyVersions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "corpus_policy",
+        "review_policy",
+        "path_policy",
+        "signature_policy",
+        "relation_policy",
+        "completeness_policy",
+        "eligibility_enumerator"
+      ],
+      "properties": {
+        "corpus_policy": { "$ref": "#/$defs/boundedString" },
+        "review_policy": { "$ref": "#/$defs/boundedString" },
+        "path_policy": { "$ref": "#/$defs/boundedString" },
+        "signature_policy": { "$ref": "#/$defs/boundedString" },
+        "relation_policy": { "$ref": "#/$defs/boundedString" },
+        "completeness_policy": { "$ref": "#/$defs/boundedString" },
+        "eligibility_enumerator": { "$ref": "#/$defs/boundedString" }
+      }
+    },
+    "licenseEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "spdx_expression", "license_file_path", "blob_object", "review_record_digest"],
+      "properties": {
+        "commit_object": { "$ref": "#/$defs/objectId" },
+        "state": { "enum": ["detected", "reviewed", "unknown"] },
+        "spdx_expression": { "type": ["string", "null"], "maxLength": 128 },
+        "license_file_path": {
+          "oneOf": [
+            { "$ref": "#/$defs/repoPath" },
+            { "type": "null" }
+          ]
+        },
+        "blob_object": {
+          "oneOf": [
+            { "$ref": "#/$defs/objectId" },
+            { "type": "null" }
+          ]
+        },
+        "review_record_digest": {
+          "oneOf": [
+            { "$ref": "#/$defs/digest" },
+            { "type": "null" }
+          ]
+        }
+      }
+    },
+    "repository": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository_id", "repository_family_id", "provenance_kind", "canonical_url", "visibility", "licenses"],
+      "properties": {
+        "repository_id": { "$ref": "#/$defs/boundedString" },
+        "repository_family_id": { "$ref": "#/$defs/boundedString" },
+        "provenance_kind": { "enum": ["synthetic", "real"] },
+        "canonical_url": { "type": "string", "format": "uri", "maxLength": 512 },
+        "visibility": { "enum": ["public", "unknown"] },
+        "licenses": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["base", "head"],
+          "properties": {
+            "base": { "$ref": "#/$defs/licenseEvidence" },
+            "head": { "$ref": "#/$defs/licenseEvidence" },
+            "additional_refs": {
+              "type": "array",
+              "maxItems": 8192,
+              "uniqueItems": true,
+              "items": { "$ref": "#/$defs/licenseEvidence" }
+            }
+          }
+        }
+      }
+    },
+    "comparisonEndpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commit_object", "tree_object"],
+      "properties": {
+        "commit_object": { "$ref": "#/$defs/objectId" },
+        "tree_object": { "$ref": "#/$defs/objectId" }
+      }
+    },
+    "comparison": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "comparison_id",
+        "repository_id",
+        "base",
+        "head",
+        "comparison_mode",
+        "ancestry",
+        "forge",
+        "local_changed_set",
+        "label_coverage",
+        "eligibility_enumerator",
+        "closed_world_evidence"
+      ],
+      "properties": {
+        "comparison_id": { "$ref": "#/$defs/boundedString" },
+        "repository_id": { "$ref": "#/$defs/boundedString" },
+        "base": { "$ref": "#/$defs/comparisonEndpoint" },
+        "head": { "$ref": "#/$defs/comparisonEndpoint" },
+        "comparison_mode": { "const": "tree_to_tree" },
+        "ancestry": { "enum": ["base_ancestor_of_head", "not_ancestor", "unknown"] },
+        "forge": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["comparison_url", "status", "forge_compare_complete"],
+          "properties": {
+            "comparison_url": { "type": "string", "format": "uri", "maxLength": 1024 },
+            "status": { "enum": ["complete", "partial", "unavailable"] },
+            "forge_compare_complete": { "type": "boolean" }
+          }
+        },
+        "local_changed_set": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["manifest_digest", "local_changed_set_complete"],
+          "properties": {
+            "manifest_digest": {
+              "oneOf": [
+                { "$ref": "#/$defs/digest" },
+                { "type": "null" }
+              ]
+            },
+            "local_changed_set_complete": { "type": "boolean" }
+          }
+        },
+        "label_coverage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "omissions", "reasons"],
+          "properties": {
+            "status": { "enum": ["complete", "partial"] },
+            "omissions": { "type": "array", "items": { "$ref": "#/$defs/boundedString" }, "maxItems": 1024 },
+            "reasons": { "type": "array", "items": { "$ref": "#/$defs/boundedString" }, "maxItems": 1024 }
+          }
+        },
+        "eligibility_enumerator": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enumerator_id", "version", "base_source_set_digest", "head_target_set_digest", "base_count", "head_count"],
+          "properties": {
+            "enumerator_id": { "$ref": "#/$defs/boundedString" },
+            "version": { "$ref": "#/$defs/boundedString" },
+            "base_source_set_digest": { "$ref": "#/$defs/digest" },
+            "head_target_set_digest": { "$ref": "#/$defs/digest" },
+            "base_count": { "type": "integer", "minimum": 0 },
+            "head_count": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "closed_world_evidence": { "type": "boolean" }
+      }
+    },
+    "declaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start_line", "end_line", "sha256"],
+      "properties": {
+        "start_line": { "type": "integer", "minimum": 1 },
+        "end_line": { "type": "integer", "minimum": 1 },
+        "sha256": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "identityEvidenceDescriptor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["language", "path", "qualified_name", "symbol_kind"],
+      "properties": {
+        "language": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "path": { "$ref": "#/$defs/repoPath" },
+        "qualified_name": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "symbol_kind": { "type": "string", "minLength": 1, "maxLength": 64 }
+      }
+    },
+    "signature": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "normalizer_id", "normalizer_version", "normalized_signature_sha256"],
+          "properties": {
+            "status": { "const": "present" },
+            "normalizer_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "normalizer_version": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "normalized_signature_sha256": { "$ref": "#/$defs/digest" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "ineligible_reason"],
+          "properties": {
+            "status": { "const": "unavailable" },
+            "ineligible_reason": { "enum": ["parser_unsupported", "ambiguous_declaration", "signature_not_representable"] }
+          }
+        }
+      ]
+    },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "observation_id",
+        "comparison_id",
+        "side",
+        "repository_id",
+        "commit_object",
+        "path",
+        "blob_object",
+        "declaration",
+        "identity_evidence_descriptor",
+        "signature"
+      ],
+      "properties": {
+        "schema_version": { "const": "untangle.real-move-corpus/v1alpha1" },
+        "observation_id": { "$ref": "#/$defs/digest" },
+        "comparison_id": { "$ref": "#/$defs/boundedString" },
+        "side": { "enum": ["base", "head"] },
+        "repository_id": { "$ref": "#/$defs/boundedString" },
+        "commit_object": { "$ref": "#/$defs/objectId" },
+        "path": { "$ref": "#/$defs/repoPath" },
+        "blob_object": { "$ref": "#/$defs/objectId" },
+        "declaration": { "$ref": "#/$defs/declaration" },
+        "identity_evidence_descriptor": { "$ref": "#/$defs/identityEvidenceDescriptor" },
+        "signature": { "$ref": "#/$defs/signature" }
+      }
+    },
+    "transformations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path_changed", "name_changed", "signature_changed", "declaration_changed"],
+      "properties": {
+        "path_changed": { "type": "boolean" },
+        "name_changed": { "type": "boolean" },
+        "signature_changed": { "type": "boolean" },
+        "declaration_changed": { "type": "boolean" }
+      }
+    },
+    "mapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_observation_id", "target_observation_id", "transformations"],
+      "properties": {
+        "source_observation_id": { "$ref": "#/$defs/digest" },
+        "target_observation_id": { "$ref": "#/$defs/digest" },
+        "transformations": { "$ref": "#/$defs/transformations" }
+      }
+    },
+    "choice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_observation_id", "target_observation_id"],
+      "properties": {
+        "source_observation_id": { "$ref": "#/$defs/digest" },
+        "target_observation_id": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "proposedAssertion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["relation", "control", "unresolved"] },
+        "relation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "enum": ["rename", "move", "move_and_edit", "split", "merge"] } }
+        },
+        "control": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "enum": ["delete_add", "same_name_unrelated", "rewritten_file_rename", "generated_copy", "other_not_same"] } }
+        }
+      }
+    },
+    "assertionBasis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "descriptor", "descriptor_digest"],
+      "properties": {
+        "kind": { "enum": ["immutable_maintainer_statement", "double_reviewed_diff", "single_reviewer_hypothesis"] },
+        "descriptor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "descriptor_version",
+            "repository_id",
+            "comparison_id",
+            "base_commit_object",
+            "head_commit_object",
+            "source_observation_ids",
+            "target_observation_ids",
+            "evidence_locator",
+            "assertion_scope"
+          ],
+          "properties": {
+            "descriptor_version": { "const": "untangle.real-move-assertion-basis/v1alpha1" },
+            "repository_id": { "$ref": "#/$defs/boundedString" },
+            "comparison_id": { "$ref": "#/$defs/boundedString" },
+            "base_commit_object": { "$ref": "#/$defs/objectId" },
+            "head_commit_object": { "$ref": "#/$defs/objectId" },
+            "source_observation_ids": { "type": "array", "minItems": 1, "maxItems": 1024, "uniqueItems": true, "items": { "$ref": "#/$defs/digest" } },
+            "target_observation_ids": { "type": "array", "minItems": 1, "maxItems": 1024, "uniqueItems": true, "items": { "$ref": "#/$defs/digest" } },
+            "evidence_locator": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "digest"],
+              "properties": {
+                "kind": { "enum": ["synthetic_diff_digest", "commit_message_digest", "metadata_response_digest"] },
+                "digest": { "$ref": "#/$defs/digest" }
+              }
+            },
+            "assertion_scope": { "const": "endpoint_pair" }
+          }
+        },
+        "descriptor_digest": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "case": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "case_id",
+        "comparison_id",
+        "provenance_kind",
+        "sources",
+        "targets",
+        "mappings",
+        "reviewed_choice_set",
+        "proposed_assertion",
+        "evidence",
+        "discovery"
+      ],
+      "properties": {
+        "case_id": { "$ref": "#/$defs/boundedString" },
+        "comparison_id": { "$ref": "#/$defs/boundedString" },
+        "provenance_kind": { "enum": ["synthetic", "real"] },
+        "sources": { "type": "array", "minItems": 1, "maxItems": 1024, "uniqueItems": true, "items": { "$ref": "#/$defs/digest" } },
+        "targets": { "type": "array", "minItems": 1, "maxItems": 1024, "uniqueItems": true, "items": { "$ref": "#/$defs/digest" } },
+        "mappings": { "type": "array", "maxItems": 1024, "uniqueItems": true, "items": { "$ref": "#/$defs/mapping" } },
+        "reviewed_choice_set": { "type": "array", "minItems": 1, "maxItems": 1024, "uniqueItems": true, "items": { "$ref": "#/$defs/choice" } },
+        "proposed_assertion": { "$ref": "#/$defs/proposedAssertion" },
+        "evidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["assertion_basis"],
+          "properties": { "assertion_basis": { "$ref": "#/$defs/assertionBasis" } }
+        },
+        "discovery": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["channel", "bias_tags", "whole_file_rename"],
+          "properties": {
+            "channel": { "enum": ["maintainer_statement", "declaration_change", "file_rename_evidence"] },
+            "bias_tags": { "type": "array", "minItems": 1, "maxItems": 64, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 64 } },
+            "whole_file_rename": { "type": "boolean" }
+          }
+        },
+        "verification_receipt_digest": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "developmentContent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "document_kind",
+        "content_id",
+        "corpus_kind",
+        "collection_stage",
+        "classification",
+        "semantic_policy_versions",
+        "repositories",
+        "comparisons",
+        "observations",
+        "cases"
+      ],
+      "properties": {
+        "schema_version": { "const": "untangle.real-move-corpus/v1alpha1" },
+        "document_kind": { "const": "development_content" },
+        "content_id": { "$ref": "#/$defs/digest" },
+        "corpus_kind": { "const": "development" },
+        "collection_stage": { "enum": ["contract_fixture", "pilot", "development"] },
+        "classification": { "const": "internal_only" },
+        "semantic_policy_versions": { "$ref": "#/$defs/semanticPolicyVersions" },
+        "repositories": { "type": "array", "minItems": 1, "maxItems": 1024, "items": { "$ref": "#/$defs/repository" } },
+        "comparisons": { "type": "array", "minItems": 1, "maxItems": 4096, "items": { "$ref": "#/$defs/comparison" } },
+        "observations": { "type": "array", "minItems": 2, "maxItems": 65536, "items": { "$ref": "#/$defs/observation" } },
+        "cases": { "type": "array", "minItems": 1, "maxItems": 32768, "items": { "$ref": "#/$defs/case" } },
+        "created_at": { "type": "string", "format": "date-time" },
+        "display_alias": { "type": "string", "maxLength": 512 },
+        "workflow_comment": { "type": "string", "maxLength": 2048 }
+      }
+    },
+    "finalAdjudication": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "mappings", "reviewed_choice_set"],
+      "properties": {
+        "status": { "enum": ["confirmed", "rejected", "ambiguous", "disputed", "pending"] },
+        "relation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "enum": ["rename", "move", "move_and_edit", "split", "merge"] } }
+        },
+        "control": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "enum": ["delete_add", "same_name_unrelated", "rewritten_file_rename", "generated_copy", "other_not_same"] } }
+        },
+        "mappings": { "type": "array", "maxItems": 1024, "uniqueItems": true, "items": { "$ref": "#/$defs/mapping" } },
+        "reviewed_choice_set": { "type": "array", "minItems": 1, "maxItems": 1024, "uniqueItems": true, "items": { "$ref": "#/$defs/choice" } }
+      }
+    },
+    "reviewer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reviewer_id",
+        "decision_record_id",
+        "verdict",
+        "conflict_declared",
+        "evidence_basis_digest",
+        "base_commit_object",
+        "head_commit_object",
+        "source_observation_ids",
+        "target_observation_ids"
+      ],
+      "properties": {
+        "reviewer_id": { "$ref": "#/$defs/boundedString" },
+        "decision_record_id": { "$ref": "#/$defs/digest" },
+        "verdict": { "enum": ["confirm", "reject", "ambiguous", "pending"] },
+        "conflict_declared": { "type": "boolean" },
+        "evidence_basis_digest": { "$ref": "#/$defs/digest" },
+        "base_commit_object": { "$ref": "#/$defs/objectId" },
+        "head_commit_object": { "$ref": "#/$defs/objectId" },
+        "source_observation_ids": { "type": "array", "minItems": 1, "maxItems": 1024, "uniqueItems": true, "items": { "$ref": "#/$defs/digest" } },
+        "target_observation_ids": { "type": "array", "minItems": 1, "maxItems": 1024, "uniqueItems": true, "items": { "$ref": "#/$defs/digest" } }
+      }
+    },
+    "reviewCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "case_id",
+        "comparison_id",
+        "content_id",
+        "source_observation_ids",
+        "target_observation_ids",
+        "base_commit_object",
+        "head_commit_object",
+        "proposed_assertion_digest",
+        "evidence_basis_digests",
+        "final_adjudication",
+        "reviewers",
+        "independence"
+      ],
+      "properties": {
+        "case_id": { "$ref": "#/$defs/boundedString" },
+        "comparison_id": { "$ref": "#/$defs/boundedString" },
+        "content_id": { "$ref": "#/$defs/digest" },
+        "source_observation_ids": { "type": "array", "minItems": 1, "maxItems": 1024, "uniqueItems": true, "items": { "$ref": "#/$defs/digest" } },
+        "target_observation_ids": { "type": "array", "minItems": 1, "maxItems": 1024, "uniqueItems": true, "items": { "$ref": "#/$defs/digest" } },
+        "base_commit_object": { "$ref": "#/$defs/objectId" },
+        "head_commit_object": { "$ref": "#/$defs/objectId" },
+        "proposed_assertion_digest": { "$ref": "#/$defs/digest" },
+        "evidence_basis_digests": { "type": "array", "minItems": 1, "maxItems": 1024, "uniqueItems": true, "items": { "$ref": "#/$defs/digest" } },
+        "final_adjudication": { "$ref": "#/$defs/finalAdjudication" },
+        "reviewers": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/reviewer" } },
+        "independence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["reviewer_ids_distinct", "decision_records_distinct", "conflicts_declared"],
+          "properties": {
+            "reviewer_ids_distinct": { "const": true },
+            "decision_records_distinct": { "const": true },
+            "conflicts_declared": { "const": true }
+          }
+        }
+      }
+    },
+    "reviewManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "document_kind", "review_manifest_id", "content_id", "classification", "review_policy_version", "cases"],
+      "properties": {
+        "schema_version": { "const": "untangle.real-move-corpus/v1alpha1" },
+        "document_kind": { "const": "review_manifest" },
+        "review_manifest_id": { "$ref": "#/$defs/digest" },
+        "content_id": { "$ref": "#/$defs/digest" },
+        "classification": { "const": "internal_only" },
+        "review_policy_version": { "$ref": "#/$defs/boundedString" },
+        "cases": { "type": "array", "minItems": 1, "maxItems": 32768, "items": { "$ref": "#/$defs/reviewCase" } },
+        "created_at": { "type": "string", "format": "date-time" },
+        "display_alias": { "type": "string", "maxLength": 512 },
+        "workflow_comment": { "type": "string", "maxLength": 2048 }
+      }
+    },
+    "corpusDescriptor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "corpus_id", "content_id", "review_manifest_id", "semantic_policy_versions", "classification"],
+      "properties": {
+        "schema_version": { "const": "untangle.real-move-corpus/v1alpha1" },
+        "corpus_id": { "$ref": "#/$defs/digest" },
+        "content_id": { "$ref": "#/$defs/digest" },
+        "review_manifest_id": { "$ref": "#/$defs/digest" },
+        "semantic_policy_versions": { "$ref": "#/$defs/semanticPolicyVersions" },
+        "classification": { "const": "internal_only" }
+      }
+    },
+    "receiptSpan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["observation_id", "path", "blob_object", "declaration", "verified"],
+      "properties": {
+        "observation_id": { "$ref": "#/$defs/digest" },
+        "path": { "$ref": "#/$defs/repoPath" },
+        "blob_object": { "$ref": "#/$defs/objectId" },
+        "declaration": { "$ref": "#/$defs/declaration" },
+        "verified": { "const": true }
+      }
+    },
+    "verificationReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "document_kind",
+        "receipt_digest",
+        "classification",
+        "provenance_kind",
+        "repository_id",
+        "comparison_id",
+        "network_used",
+        "git",
+        "allowed_transports",
+        "bare_store",
+        "resources",
+        "command",
+        "objects",
+        "spans",
+        "verified_at"
+      ],
+      "properties": {
+        "schema_version": { "const": "untangle.real-move-corpus/v1alpha1" },
+        "document_kind": { "const": "verification_receipt" },
+        "receipt_digest": { "$ref": "#/$defs/digest" },
+        "classification": { "const": "internal_only" },
+        "provenance_kind": { "enum": ["synthetic", "real"] },
+        "repository_id": { "$ref": "#/$defs/boundedString" },
+        "comparison_id": { "$ref": "#/$defs/boundedString" },
+        "network_used": { "type": "boolean" },
+        "git": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["version", "config"],
+          "properties": {
+            "version": { "$ref": "#/$defs/boundedString" },
+            "config": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["hooks", "filters", "lfs", "submodules", "credential_helpers", "file_protocol"],
+              "properties": {
+                "hooks": { "const": false },
+                "filters": { "const": false },
+                "lfs": { "const": false },
+                "submodules": { "const": false },
+                "credential_helpers": { "const": false },
+                "file_protocol": { "const": false }
+              }
+            }
+          }
+        },
+        "allowed_transports": {
+          "type": "array",
+          "prefixItems": [{ "const": "https://github.com" }],
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "bare_store": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["identity_digest", "disk_bytes"],
+          "properties": {
+            "identity_digest": { "$ref": "#/$defs/digest" },
+            "disk_bytes": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "resources": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["fetched_pack_bytes", "fetched_object_bytes", "wall_time_seconds", "command_timeout_seconds", "disk_limit_bytes"],
+          "properties": {
+            "fetched_pack_bytes": { "type": "integer", "minimum": 0 },
+            "fetched_object_bytes": { "type": "integer", "minimum": 0 },
+            "wall_time_seconds": { "type": "integer", "minimum": 0 },
+            "command_timeout_seconds": { "type": "integer", "minimum": 0, "maximum": 900 },
+            "disk_limit_bytes": { "type": "integer", "minimum": 0, "maximum": 157286400 }
+          }
+        },
+        "command": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["argv_digest", "limits_digest", "exit_code", "exit_state"],
+          "properties": {
+            "argv_digest": { "$ref": "#/$defs/digest" },
+            "limits_digest": { "$ref": "#/$defs/digest" },
+            "exit_code": { "const": 0 },
+            "exit_state": { "const": "verified" }
+          }
+        },
+        "objects": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["base", "head", "blobs"],
+          "properties": {
+            "base": { "$ref": "#/$defs/comparisonEndpoint" },
+            "head": { "$ref": "#/$defs/comparisonEndpoint" },
+            "blobs": { "type": "array", "minItems": 1, "maxItems": 65536, "uniqueItems": true, "items": { "$ref": "#/$defs/objectId" } }
+          }
+        },
+        "spans": { "type": "array", "minItems": 1, "maxItems": 65536, "uniqueItems": true, "items": { "$ref": "#/$defs/receiptSpan" } },
+        "verified_at": { "type": "string", "format": "date-time" },
+        "workflow_comment": { "type": "string", "maxLength": 2048 }
+      }
+    }
+  }
+}

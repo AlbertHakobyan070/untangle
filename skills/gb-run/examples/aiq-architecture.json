@@ -1,0 +1,2289 @@
+{
+  "schema_version": "1.0",
+  "generator": "gb-run worked example — NVIDIA-AI-Blueprints/aiq @ c68751f2",
+  "generated_at": "2026-07-29T16:35:00Z",
+  "repo": {
+    "owner": "NVIDIA-AI-Blueprints",
+    "name": "aiq",
+    "url": "https://github.com/NVIDIA-AI-Blueprints/aiq",
+    "sha": "c68751f28dd93926f9cfee667bbbe98c43fd59df",
+    "private": false,
+    "description": "The AI-Q NVIDIA Blueprint is an open reference example for building intelligent AI agents that connect to your enterprise data, reason using state-of-the-art models, and deliver trusted business insights.",
+    "primary_language": "Python",
+    "default_branch": "develop",
+    "stars": 815
+  },
+  "summary": "AI-Q is an enterprise deep-research agent built on NVIDIA NeMo Agent Toolkit (NAT). A LangGraph orchestrator ('ChatResearcherAgent') routes every user query through one combined intent+meta+depth LLM call and then through one of four sub-pipelines: a direct meta response, a bounded shallow_researcher ReAct loop with citation verification, a clarifier+plan HITL phase followed by a deep_researcher multi-phase deepagents run (planner→researcher→writer with sandbox + skills), or a report_ask/report_edit operation against an existing report. All research goes through a deterministic post-processing pipeline that verifies citations against actually-retrieved sources. The system ships four frontends (Next.js UI, CLI, debug REPL, benchmark harnesses), a NAT-extending FastAPI server with an async Dask-backed jobs API and SSE streaming, pluggable data sources (Tavily, Exa, DuckDuckGo, Google Scholar, Polymarket, Knowledge Layer), and a tokenomics/cost profiler that fuses NAT execution traces with pricing config.",
+  "lanes": [
+    {
+      "id": "actors",
+      "title": "Actors"
+    },
+    {
+      "id": "client",
+      "title": "Client surfaces"
+    },
+    {
+      "id": "orchestrator",
+      "title": "Orchestrator & agents"
+    },
+    {
+      "id": "api",
+      "title": "API / async jobs layer"
+    },
+    {
+      "id": "tools",
+      "title": "Research tools & data sources"
+    },
+    {
+      "id": "data",
+      "title": "Data stores"
+    },
+    {
+      "id": "infra",
+      "title": "External / infra"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "user",
+      "label": "End user",
+      "sublabel": "Researcher / analyst",
+      "lane": "actors",
+      "kind": "actor",
+      "files": [],
+      "description": "Person asking research questions; expects cited answers, fast shallow lookups for simple queries, and long-form deep-research reports for complex ones."
+    },
+    {
+      "id": "chat-ui",
+      "label": "aiq-blueprint-ui",
+      "sublabel": "Next.js 14 (App Router) · frontends/ui",
+      "lane": "client",
+      "kind": "client",
+      "files": [
+        "frontends/ui/src/app/layout.tsx",
+        "frontends/ui/src/app/page.tsx",
+        "frontends/ui/package.json"
+      ],
+      "description": "Browser-side SPA. Custom hooks own WebSocket connection recovery, current-session-busy tracking, and deep-research escalation parsing; components render AgentPrompt, ChatThinking, DeepResearchBanner, ErrorBanner, FileUploadBanner, and a feature/chat store. Communicates with the backend over WebSocket (sync chat) and SSE (async jobs)."
+    },
+    {
+      "id": "cli",
+      "label": "aiq-research-cli",
+      "sublabel": "frontends/cli (pyproject 'aiq-research-cli' 2.0.1)",
+      "lane": "client",
+      "kind": "client",
+      "files": [
+        "frontends/cli/cli.py"
+      ],
+      "description": "Interactive terminal REPL for the same NAT workflow used by the UI. Inline-only path (no async Dask job submission) — synchronous turn → meta/shallow/deep all run in-process."
+    },
+    {
+      "id": "debug-repl",
+      "label": "aiq-debug",
+      "sublabel": "frontends/debug",
+      "lane": "client",
+      "kind": "client",
+      "files": [
+        "frontends/debug/pyproject.toml"
+      ],
+      "description": "Developer REPL/console for inspecting NAT workflow state, prompt tokens, and tool calls without going through the full FastAPI+Dask path."
+    },
+    {
+      "id": "chat-researcher",
+      "label": "ChatResearcherAgent (orchestrator)",
+      "sublabel": "src/aiq_agent/agents/chat_researcher/agent.py",
+      "lane": "orchestrator",
+      "kind": "service",
+      "files": [
+        "src/aiq_agent/agents/chat_researcher/agent.py",
+        "src/aiq_agent/agents/chat_researcher/register.py",
+        "src/aiq_agent/agents/chat_researcher/models/state.py",
+        "src/aiq_agent/agents/chat_researcher/models/intent.py",
+        "src/aiq_agent/agents/chat_researcher/models/depth.py",
+        "src/aiq_agent/agents/chat_researcher/models/result.py",
+        "src/aiq_agent/agents/chat_researcher/nodes/intent_classifier.py",
+        "src/aiq_agent/agents/chat_researcher/prompts/intent_classification.j2",
+        "src/aiq_agent/agents/chat_researcher/utils.py"
+      ],
+      "description": "LangGraph StateGraph with 6 nodes (intent_classifier, clarifier, shallow_research, deep_research, report_ask, report_edit). Combined intent+meta+depth in a single LLM call (the orchestrator node). Conditional routing: meta→END; research/deep→clarifier; research/shallow→shallow_research; report follow-up→report_ask/report_edit. Holds ChatResearcherState with messages reducer, user_intent, depth_decision, final_report, last_report_markdown, active_report_job_id."
+    },
+    {
+      "id": "intent-classifier",
+      "label": "IntentClassifier (combined orchestration)",
+      "sublabel": "src/aiq_agent/agents/chat_researcher/nodes/intent_classifier.py",
+      "lane": "orchestrator",
+      "kind": "service",
+      "files": [
+        "src/aiq_agent/agents/chat_researcher/nodes/intent_classifier.py",
+        "src/aiq_agent/agents/chat_researcher/prompts/intent_classification.j2"
+      ],
+      "description": "Single LLM call returning IntentResult (intent ∈ {meta,research}, target ∈ {chat,report}, report_action ∈ {ask,edit}, use_parent_report_context bool, depth_decision ∈ {shallow,deep}, plus a meta_response string). Prompt template: intent_classification.j2."
+    },
+    {
+      "id": "clarifier",
+      "label": "Clarifier Agent (HITL plan)",
+      "sublabel": "src/aiq_agent/agents/clarifier/agent.py",
+      "lane": "orchestrator",
+      "kind": "service",
+      "files": [
+        "src/aiq_agent/agents/clarifier/agent.py",
+        "src/aiq_agent/agents/clarifier/models/",
+        "src/aiq_agent/agents/clarifier/register.py",
+        "src/aiq_agent/agents/clarifier/utils.py"
+      ],
+      "description": "Generates a research plan and asks the user to approve/edit it before deep research starts. Reached only when intent=research AND depth=deep, or after shallow_research escalates with low confidence / escalation keywords ('unable to find', 'need more research', 'i don't have enough information')."
+    },
+    {
+      "id": "shallow-researcher",
+      "label": "Shallow Researcher",
+      "sublabel": "src/aiq_agent/agents/shallow_researcher/agent.py",
+      "lane": "orchestrator",
+      "kind": "service",
+      "files": [
+        "src/aiq_agent/agents/shallow_researcher/agent.py",
+        "src/aiq_agent/agents/shallow_researcher/register.py",
+        "src/aiq_agent/agents/shallow_researcher/models/",
+        "src/aiq_agent/agents/shallow_researcher/prompts/"
+      ],
+      "description": "Fast bounded ReAct loop over the registered tools (web search, paper search, knowledge retrieval). Produces ShallowResult with answer text, confidence ∈ {high,medium,low}, escalate_to_deep bool, escalation_reason. Citation verification post-processing is always applied."
+    },
+    {
+      "id": "deep-researcher",
+      "label": "Deep Researcher (deepagents)",
+      "sublabel": "src/aiq_agent/agents/deep_researcher/agent.py",
+      "lane": "orchestrator",
+      "kind": "service",
+      "files": [
+        "src/aiq_agent/agents/deep_researcher/agent.py",
+        "src/aiq_agent/agents/deep_researcher/deepagents_runtime.py",
+        "src/aiq_agent/agents/deep_researcher/factory.py",
+        "src/aiq_agent/agents/deep_researcher/custom_middleware.py",
+        "src/aiq_agent/agents/deep_researcher/register.py",
+        "src/aiq_agent/agents/deep_researcher/models/state.py",
+        "src/aiq_agent/agents/deep_researcher/models/subagent_contracts.py",
+        "src/aiq_agent/agents/deep_researcher/tools/research.py",
+        "src/aiq_agent/agents/deep_researcher/tools/source_registry.py",
+        "src/aiq_agent/agents/deep_researcher/tools/source_routing.py",
+        "src/aiq_agent/agents/deep_researcher/tools/source_tool_batching.py",
+        "src/aiq_agent/agents/deep_researcher/skills/research/",
+        "src/aiq_agent/agents/deep_researcher/skills/synthesis/",
+        "src/aiq_agent/agents/deep_researcher/sandbox/base.py",
+        "src/aiq_agent/agents/deep_researcher/sandbox/registry.py",
+        "src/aiq_agent/agents/deep_researcher/sandbox/config.py"
+      ],
+      "description": "Multi-phase planner→researcher→writer pipeline built on LangChain DeepAgents. Source-router middleware recommends data sources; planner emits structured ResearchPlan; researcher subagents batch source-tool calls (max_source_tool_batch_size, max_concurrent_source_tool_calls, max_research_concurrency); writer produces the final report at /shared/output.md. Optional skills (research/synthesis) and optional job-scoped sandbox (Modal) for code work. Citation verification post-processing is always applied."
+    },
+    {
+      "id": "report-rewriter",
+      "label": "Report Rewriter",
+      "sublabel": "src/aiq_agent/agents/report_rewriter/agent.py",
+      "lane": "orchestrator",
+      "kind": "service",
+      "files": [
+        "src/aiq_agent/agents/report_rewriter/agent.py",
+        "src/aiq_agent/agents/report_rewriter/models.py",
+        "src/aiq_agent/agents/report_rewriter/prompts/"
+      ],
+      "description": "Takes an existing report and a user edit request, produces a revised version. Reached only when report_action=edit. Async path: spawned as child Dask job; inline path: overwrites last_report_markdown in the chat session."
+    },
+    {
+      "id": "common-lib",
+      "label": "aiq_agent.common (shared utilities)",
+      "sublabel": "src/aiq_agent/common/",
+      "lane": "orchestrator",
+      "kind": "shared",
+      "files": [
+        "src/aiq_agent/common/citation_verification.py",
+        "src/aiq_agent/common/callbacks.py",
+        "src/aiq_agent/common/llm_provider.py",
+        "src/aiq_agent/common/data_source_registry.py",
+        "src/aiq_agent/common/data_sources.py",
+        "src/aiq_agent/common/tool_validation.py",
+        "src/aiq_agent/common/prompt_utils.py",
+        "src/aiq_agent/common/message_utils.py",
+        "src/aiq_agent/common/json_utils.py",
+        "src/aiq_agent/common/config_validation.py"
+      ],
+      "description": "Cross-agent infrastructure: deterministic citation verification (source registry + verify_citations + sanitize_report), LangChain→NAT IntermediateStep translation callback (VerboseTraceCallback), LLMProvider role-based access, tool filtering by data_sources, prompt loading, message trim history."
+    },
+    {
+      "id": "fastapi-server",
+      "label": "aiq_api (FastAPI extension)",
+      "sublabel": "frontends/aiq_api",
+      "lane": "api",
+      "kind": "service",
+      "files": [
+        "frontends/aiq_api/pyproject.toml",
+        "frontends/aiq_api/src/aiq_api/__init__.py",
+        "frontends/aiq_api/src/aiq_api/plugin.py",
+        "frontends/aiq_api/src/aiq_api/registry.py",
+        "frontends/aiq_api/src/aiq_api/register.py",
+        "frontends/aiq_api/src/aiq_api/websocket_reconnect.py",
+        "frontends/aiq_api/src/aiq_api/routes/jobs.py",
+        "frontends/aiq_api/src/aiq_api/routes/auth.py",
+        "frontends/aiq_api/src/aiq_api/routes/collections.py",
+        "frontends/aiq_api/src/aiq_api/routes/documents.py"
+      ],
+      "description": "NAT-extending FastAPI layer. Plugin entry registers async-jobs routes under /v1/jobs/async/*, an /auth route, and /knowledge/{collections,documents} routes. Wires JobRunner, EventStore, SSEConnectionManager, ContentEncryptionManager. WebSocket reconnect logic (websocket_reconnect.py) helps the UI survive transient drops."
+    },
+    {
+      "id": "jobs-runner",
+      "label": "jobs.runner (Dask task function)",
+      "sublabel": "frontends/aiq_api/src/aiq_api/jobs/runner.py",
+      "lane": "api",
+      "kind": "service",
+      "files": [
+        "frontends/aiq_api/src/aiq_api/jobs/runner.py",
+        "frontends/aiq_api/src/aiq_api/jobs/submit.py",
+        "frontends/aiq_api/src/aiq_api/jobs/access.py",
+        "frontends/aiq_api/src/aiq_api/jobs/_auth_context.py",
+        "frontends/aiq_api/src/aiq_api/jobs/report_context.py"
+      ],
+      "description": "Dask task function that resolves the agent class via registry, instantiates it with job-scoped kwargs, and runs the agent workflow under an asyncio loop. CancellationMonitor polls JobStore for INTERRUPTED status every 1s and sets an asyncio.Event so the agent workflow can exit cooperatively. _DEEP_RESEARCH_FUNCTION_TYPE='deep_research_agent' gates which kwargs flow to which agent class."
+    },
+    {
+      "id": "event-store",
+      "label": "EventStore + BatchingEventStore",
+      "sublabel": "frontends/aiq_api/src/aiq_api/jobs/event_store.py",
+      "lane": "api",
+      "kind": "service",
+      "files": [
+        "frontends/aiq_api/src/aiq_api/jobs/event_store.py",
+        "frontends/aiq_api/src/aiq_api/jobs/connection_manager.py"
+      ],
+      "description": "Postgres/SQLite-backed store of SSE IntermediateStep events with monotonic IDs. SSEConnectionManager tracks active SSE generators and the broadcast pubsub backend (PostgreSQL LISTEN/NOTIFY). Periodic cleanup tasks delete events older than JOB_RETENTION_SECONDS and clean up per-job URL caches."
+    },
+    {
+      "id": "callbacks-bridge",
+      "label": "AgentEventCallback",
+      "sublabel": "frontends/aiq_api/src/aiq_api/jobs/callbacks.py",
+      "lane": "api",
+      "kind": "service",
+      "files": [
+        "frontends/aiq_api/src/aiq_api/jobs/callbacks.py"
+      ],
+      "description": "LangChain BaseCallbackHandler that translates LangChain lifecycle events (LLM start/chunk/end, tool start/end, agent finish) into NAT-aligned IntermediateStep SSE events of shape {type: 'category.state', id, name, timestamp, data, metadata}. Maintains discovered_urls and cited_urls sets per job for the UI."
+    },
+    {
+      "id": "content-crypto",
+      "label": "ContentEncryptionManager",
+      "sublabel": "frontends/aiq_api/src/aiq_api/jobs/crypto.py",
+      "lane": "api",
+      "kind": "service",
+      "files": [
+        "frontends/aiq_api/src/aiq_api/jobs/crypto.py",
+        "frontends/aiq_api/tests/test_content_encryption.py",
+        "frontends/aiq_api/tests/test_report_edit.py"
+      ],
+      "description": "Per-job DEK wrapping/unwrapping against a configured Vault Transit backend (or a static dev key when no vault). encrypt_job_output_text / decrypt_job_output_text seal long-form outputs (final report, citation sources) before storing them; _DEKCache throttles Vault calls. Used only when the operator enables AIQ_CONTENT_ENCRYPTION=true."
+    },
+    {
+      "id": "auth-layer",
+      "label": "Auth (JWT + middleware)",
+      "sublabel": "frontends/aiq_api/src/aiq_api/auth/ + src/aiq_agent/auth/",
+      "lane": "api",
+      "kind": "service",
+      "files": [
+        "frontends/aiq_api/src/aiq_api/auth/__init__.py",
+        "frontends/aiq_api/src/aiq_api/auth/base.py",
+        "frontends/aiq_api/src/aiq_api/auth/errors.py",
+        "frontends/aiq_api/src/aiq_api/auth/jwt_validator.py",
+        "frontends/aiq_api/src/aiq_api/auth/middleware.py",
+        "frontends/aiq_api/src/aiq_api/auth/request_trace.py",
+        "frontends/aiq_api/src/aiq_api/auth/utils.py",
+        "src/aiq_agent/auth/__init__.py",
+        "src/aiq_agent/auth/utils.py"
+      ],
+      "description": "JWT-validated auth used by both the FastAPI jobs API and the agent layer. AuthError propagates into ChatResearcherAgent nodes (intentionally caught by except clauses) so that an unauthenticated source-selection surfaces to the user verbatim instead of failing the turn."
+    },
+    {
+      "id": "mcp-auth",
+      "label": "mcp_auth (MCP provider lifecycle)",
+      "sublabel": "frontends/aiq_api/src/aiq_api/mcp_auth/",
+      "lane": "api",
+      "kind": "service",
+      "files": [
+        "frontends/aiq_api/src/aiq_api/mcp_auth/__init__.py",
+        "frontends/aiq_api/src/aiq_api/mcp_auth/factory.py",
+        "frontends/aiq_api/src/aiq_api/mcp_auth/provider.py",
+        "frontends/aiq_api/src/aiq_api/mcp_auth/nat_provider.py",
+        "frontends/aiq_api/src/aiq_api/mcp_auth/preflight.py",
+        "frontends/aiq_api/src/aiq_api/mcp_auth/active.py",
+        "frontends/aiq_api/src/aiq_api/mcp_auth/runtime_tools.py",
+        "frontends/aiq_api/src/aiq_api/mcp_auth/sqlite_object_store.py",
+        "frontends/aiq_api/src/aiq_api/mcp_auth/serialize.py",
+        "frontends/aiq_api/src/aiq_api/mcp_auth/models.py"
+      ],
+      "description": "Model-Context-Protocol provider lifecycle: active connection tracking, NAT provider, preflight checks for selected sources, and a sqlite-backed object store for serialized OAuth state. Used by config_web_frag_mcp_auth.yml."
+    },
+    {
+      "id": "knowledge-layer",
+      "label": "Knowledge Layer (pluggable)",
+      "sublabel": "sources/knowledge_layer",
+      "lane": "tools",
+      "kind": "service",
+      "files": [
+        "sources/knowledge_layer/src/__init__.py",
+        "sources/knowledge_layer/src/register.py",
+        "sources/knowledge_layer/src/foundational_rag/adapter.py",
+        "sources/knowledge_layer/src/llamaindex/adapter.py",
+        "sources/knowledge_layer/src/opensearch/adapter.py",
+        "sources/knowledge_layer/src/opensearch/distributed.py"
+      ],
+      "description": "Pluggable document ingestion + retrieval. Three production backends: llamaindex (ChromaDB, lightweight local), foundational_rag (hosted NVIDIA RAG Blueprint, multi-tenant), opensearch (self-hosted OpenSearch + Amazon OpenSearch Serverless). BaseRetriever + BaseIngestor with universal Chunk/CollectionInfo/FileInfo/FileProgress schemas."
+    },
+    {
+      "id": "tavily",
+      "label": "Tavily Web Search",
+      "sublabel": "sources/tavily_web_search",
+      "lane": "tools",
+      "kind": "service",
+      "files": [
+        "sources/tavily_web_search/src/register.py"
+      ],
+      "description": "Hosted web search via Tavily API; registered as a NAT @register_function. Default web source in config_web_frag.yml."
+    },
+    {
+      "id": "exa",
+      "label": "Exa Web Search",
+      "sublabel": "sources/exa_web_search",
+      "lane": "tools",
+      "kind": "service",
+      "files": [
+        "sources/exa_web_search/src/register.py"
+      ],
+      "description": "Hosted web search via Exa (alternative to Tavily). Activated by setting EXA_API_KEY instead of TAVILY_API_KEY."
+    },
+    {
+      "id": "duckduckgo",
+      "label": "DuckDuckGo News Search",
+      "sublabel": "sources/duckduckgo_news_search",
+      "lane": "tools",
+      "kind": "service",
+      "files": [
+        "sources/duckduckgo_news_search/src/register.py"
+      ],
+      "description": "News-focused DuckDuckGo scraper. Activated when user selects news as a data source."
+    },
+    {
+      "id": "google-scholar",
+      "label": "Google Scholar Paper Search",
+      "sublabel": "sources/google_scholar_paper_search",
+      "lane": "tools",
+      "kind": "service",
+      "files": [
+        "sources/google_scholar_paper_search/src/register.py",
+        "sources/google_scholar_paper_search/src/paper_search.py"
+      ],
+      "description": "Academic paper search via Google Scholar. Used by deep_researcher when source_router selects 'paper'."
+    },
+    {
+      "id": "polymarket",
+      "label": "Polymarket Prediction Market",
+      "sublabel": "sources/polymarket_prediction_market",
+      "lane": "tools",
+      "kind": "service",
+      "files": [
+        "sources/polymarket_prediction_market/src/register.py"
+      ],
+      "description": "Prediction-market data source. Used by deep_researcher when source_router selects prediction-market topics."
+    },
+    {
+      "id": "postgres",
+      "label": "Postgres (jobs, checkpoints, summaries, events)",
+      "sublabel": "postgres:16-alpine (deploy/compose/docker-compose.yaml)",
+      "lane": "data",
+      "kind": "data",
+      "files": [
+        "deploy/compose/docker-compose.yaml",
+        "deploy/compose/init-db.sql"
+      ],
+      "description": "Three databases: aiq_jobs (Dask NAT JobStore, SummaryStore, event store), aiq_checkpoints (LangGraph state checkpointer), aiq_summary (per-document one-line summaries). init-db.sql creates roles + db."
+    },
+    {
+      "id": "dask-cluster",
+      "label": "Dask cluster (in-process)",
+      "sublabel": "in-process Dask scheduler + workers",
+      "lane": "infra",
+      "kind": "external",
+      "files": [
+        "deploy/compose/docker-compose.yaml"
+      ],
+      "description": "DASK_NWORKERS=1, DASK_NTHREADS=4 by default. Jobs.run (Dask task) executes the agent workflow under asyncio; periodic 30s job.heartbeat keeps SSE alive."
+    },
+    {
+      "id": "nim-llms",
+      "label": "NVIDIA NIM (hosted LLM endpoints)",
+      "sublabel": "https://integrate.api.nvidia.com/v1",
+      "lane": "infra",
+      "kind": "external",
+      "files": [],
+      "description": "Three roles per config_web_frag.yml: nemotron_llm_intent (moderate temp routing), research_llm (low temp factual), deep_research_llm (high temp planning). Hybrid configs route deep research to an external frontier model."
+    },
+    {
+      "id": "external-tools",
+      "label": "External tool APIs (Tavily, Exa, Polymarket, Scholar)",
+      "sublabel": "third-party HTTP",
+      "lane": "infra",
+      "kind": "external",
+      "files": [],
+      "description": "Outbound HTTPS calls made by the source-tool packages. Authenticated via env vars (TAVILY_API_KEY, EXA_API_KEY, POLYMARKET_API_KEY); Scholar uses no API key."
+    },
+    {
+      "id": "rag-server",
+      "label": "NVIDIA RAG Blueprint server (external)",
+      "sublabel": "rag-backend + rag-ingest",
+      "lane": "infra",
+      "kind": "external",
+      "files": [],
+      "description": "Hosted RAG ingestor + retriever. Referenced as RAG_SERVER_URL/RAG_INGEST_URL in deploy/compose/docker-compose.yaml. Not shipped by AI-Q itself; lives in https://github.com/NVIDIA-AI-Blueprints/rag."
+    },
+    {
+      "id": "modal-sandbox",
+      "label": "Modal sandbox (deep research)",
+      "sublabel": "DeepAgents job-scoped sandbox",
+      "lane": "infra",
+      "kind": "external",
+      "files": [
+        "src/aiq_agent/agents/deep_researcher/sandbox/base.py",
+        "src/aiq_agent/agents/deep_researcher/sandbox/registry.py",
+        "src/aiq_agent/agents/deep_researcher/sandbox/providers/"
+      ],
+      "description": "Per-job isolated Python execution environment for code-oriented deep_researcher work. Activated by config_web_frag.yml's sandbox section; configured via DeepResearchSandboxConfig."
+    },
+    {
+      "id": "phoenix-otlp",
+      "label": "Phoenix / OpenTelemetry exporter",
+      "sublabel": "src/aiq_agent/observability/otel_header_redaction_exporter.py",
+      "lane": "infra",
+      "kind": "external",
+      "files": [
+        "src/aiq_agent/observability/otel_header_redaction_exporter.py"
+      ],
+      "description": "NAT ExporterManager hooks; otel_header_redaction_exporter scrubs auth headers from outgoing OTLP spans to prevent LLM API keys leaking into traces."
+    },
+    {
+      "id": "tokenomics",
+      "label": "Tokenomics (cost + profiler)",
+      "sublabel": "src/aiq_agent/tokenomics/",
+      "lane": "infra",
+      "kind": "external",
+      "files": [
+        "src/aiq_agent/tokenomics/nat_adapter.py",
+        "src/aiq_agent/tokenomics/pricing.py",
+        "src/aiq_agent/tokenomics/profile.py",
+        "src/aiq_agent/tokenomics/report/__main__.py",
+        "src/aiq_agent/tokenomics/README.md"
+      ],
+      "description": "Post-eval pipeline: nat_adapter pulls NAT profiler traces → pricing.py joins with configured $/1k tokens → report/__main__.py renders an interactive HTML report (Overview / Cost / Latency / Tokens / Efficiency / Pricing / Per-Query tabs)."
+    }
+  ],
+  "edges": [
+    {
+      "from": "user",
+      "to": "chat-ui",
+      "kind": "uses",
+      "note": "Types messages in browser; selects data sources; clicks escalation HITL approvals."
+    },
+    {
+      "from": "user",
+      "to": "cli",
+      "kind": "uses",
+      "note": "Interactive terminal research session (frontends/cli/cli.py)."
+    },
+    {
+      "from": "chat-ui",
+      "to": "fastapi-server",
+      "kind": "http",
+      "note": "WebSocket /chat + REST /v1/jobs/async/* + /knowledge/* over HTTP.",
+      "tone": "ok"
+    },
+    {
+      "from": "chat-ui",
+      "to": "event-store",
+      "kind": "ws",
+      "note": "SSE stream from /v1/jobs/async/job/{id}/stream, reconnect with last_event_id for replay."
+    },
+    {
+      "from": "cli",
+      "to": "chat-researcher",
+      "kind": "calls",
+      "note": "Loads NAT config, registers chat_researcher workflow, runs inline.",
+      "tone": "bad"
+    },
+    {
+      "from": "fastapi-server",
+      "to": "jobs-runner",
+      "kind": "calls",
+      "note": "submit() enqueues a Dask task that calls jobs.runner.run; routes/jobs.py handles /v1/jobs/async/*."
+    },
+    {
+      "from": "fastapi-server",
+      "to": "event-store",
+      "kind": "db",
+      "note": "EventStore persists every IntermediateStep event; SSEConnectionManager broadcasts."
+    },
+    {
+      "from": "fastapi-server",
+      "to": "auth-layer",
+      "kind": "calls",
+      "note": "JWT validator + middleware run before request reaches routes/jobs.py."
+    },
+    {
+      "from": "fastapi-server",
+      "to": "mcp-auth",
+      "kind": "calls",
+      "note": "Used by config_web_frag_mcp_auth.yml for MCP-source selection preflight.",
+      "tone": "risk"
+    },
+    {
+      "from": "jobs-runner",
+      "to": "chat-researcher",
+      "kind": "calls",
+      "note": "Resolves the registered workflow function and runs it under asyncio; cancellation monitor + heartbeats run on the same worker."
+    },
+    {
+      "from": "jobs-runner",
+      "to": "callbacks-bridge",
+      "kind": "uses",
+      "note": "AgentEventCallback is wired into the agent's run; emits SSE events into EventStore."
+    },
+    {
+      "from": "jobs-runner",
+      "to": "dask-cluster",
+      "kind": "queue",
+      "note": "Dask task function; one per job; cluster manages rescheduling on crash.",
+      "tone": "risk"
+    },
+    {
+      "from": "jobs-runner",
+      "to": "postgres",
+      "kind": "db",
+      "note": "NAT JobStore (status), AIQ_CHECKPOINT_DB (LangGraph state), AIQ_SUMMARY_DB (per-document summaries)."
+    },
+    {
+      "from": "jobs-runner",
+      "to": "content-crypto",
+      "kind": "calls",
+      "note": "encrypt_job_output_text before persisting long-form outputs / citation sources (when enabled).",
+      "tone": "warn"
+    },
+    {
+      "from": "chat-researcher",
+      "to": "intent-classifier",
+      "kind": "calls",
+      "note": "Orchestrator node invokes intent_classifier_fn (combined orchestration)."
+    },
+    {
+      "from": "chat-researcher",
+      "to": "shallow-researcher",
+      "kind": "calls",
+      "note": "shallow_research_node calls shallow_research_fn(ShallowResearchAgentState)."
+    },
+    {
+      "from": "chat-researcher",
+      "to": "clarifier",
+      "kind": "calls",
+      "note": "clarifier_node calls clarifier_fn(ClarifierAgentState) → returns Command(goto='deep_research')."
+    },
+    {
+      "from": "chat-researcher",
+      "to": "deep-researcher",
+      "kind": "calls",
+      "note": "deep_research_node calls deep_research_fn(DeepResearchAgentState); uses last_report_markdown + clarifier_result + data_sources.",
+      "tone": "hot"
+    },
+    {
+      "from": "chat-researcher",
+      "to": "report-rewriter",
+      "kind": "calls",
+      "note": "report_edit_node calls report_edit_fn(state) for inline edits, or report_edit_job_submitter for async jobs."
+    },
+    {
+      "from": "chat-researcher",
+      "to": "common-lib",
+      "kind": "imports",
+      "note": "citation_verification, callbacks, LLMProvider, tool_validation, data_source_registry."
+    },
+    {
+      "from": "deep-researcher",
+      "to": "tavily",
+      "kind": "calls",
+      "note": "via SourceRegistryMiddleware-captured tool calls."
+    },
+    {
+      "from": "deep-researcher",
+      "to": "exa",
+      "kind": "calls",
+      "note": "alternate web source."
+    },
+    {
+      "from": "deep-researcher",
+      "to": "google-scholar",
+      "kind": "calls",
+      "note": "when source router selects 'paper'."
+    },
+    {
+      "from": "deep-researcher",
+      "to": "duckduckgo",
+      "kind": "calls",
+      "note": "when source router selects 'news'."
+    },
+    {
+      "from": "deep-researcher",
+      "to": "polymarket",
+      "kind": "calls",
+      "note": "when source router selects prediction-market topics."
+    },
+    {
+      "from": "deep-researcher",
+      "to": "knowledge-layer",
+      "kind": "calls",
+      "note": "knowledge_retrieval tool (llamaindex / foundational_rag / opensearch). Per-request data_sources field scopes which backend."
+    },
+    {
+      "from": "deep-researcher",
+      "to": "modal-sandbox",
+      "kind": "uses",
+      "note": "When DeepResearchSandboxConfig is set, code-oriented work executes in a Modal sandbox keyed by job_id.",
+      "tone": "warn"
+    },
+    {
+      "from": "deep-researcher",
+      "to": "common-lib",
+      "kind": "imports",
+      "note": "verify_citations, sanitize_report, source_entries_from_parent_context, EmptySourceRegistryError.",
+      "tone": "risk"
+    },
+    {
+      "from": "knowledge-layer",
+      "to": "rag-server",
+      "kind": "http",
+      "note": "foundational_rag adapter calls RAG_SERVER_URL /v1/search, RAG_INGEST_URL for ingestion.",
+      "tone": "warn"
+    },
+    {
+      "from": "shallow-researcher",
+      "to": "common-lib",
+      "kind": "imports",
+      "note": "citation_verification + LLMProvider + data_source_registry."
+    },
+    {
+      "from": "common-lib",
+      "to": "tokenomics",
+      "kind": "calls",
+      "note": "NAT ExporterManager hooks feed traces into nat_adapter.py."
+    },
+    {
+      "from": "callbacks-bridge",
+      "to": "external-tools",
+      "kind": "calls",
+      "note": "tool.start/tool.end events name tavily_web_search etc. — fired by the LangChain tool wrappers inside agent runs."
+    },
+    {
+      "from": "nim-llms",
+      "to": "chat-researcher",
+      "kind": "http",
+      "note": "intents/responses/embeddings."
+    },
+    {
+      "from": "nim-llms",
+      "to": "deep-researcher",
+      "kind": "http",
+      "note": "planner + researcher + writer prompts."
+    },
+    {
+      "from": "phoenix-otlp",
+      "to": "jobs-runner",
+      "kind": "calls",
+      "note": "Span capture per LLM/tool call."
+    },
+    {
+      "from": "postgres",
+      "to": "chat-researcher",
+      "kind": "db",
+      "note": "AIQ_CHECKPOINT_DB backs the LangGraph checkpointer; messages/state persist across turns."
+    }
+  ],
+  "flows": [
+    {
+      "id": "flow-meta-shallow",
+      "title": "User asks a simple question → intent classifier routes to shallow research",
+      "summary": "Web UI turn → FastAPI chat → ChatResearcher orchestrator → intent+meta+depth single LLM call → shallow_researcher ReAct loop → citation verification → streamed response back through SSE.",
+      "steps": [
+        {
+          "n": 1,
+          "from": "user",
+          "to": "chat-ui",
+          "title": "Submit query",
+          "detail": "User types in the browser; chat-ui sends a WebSocket frame to fastapi-server carrying the message + selected data_sources + user_info.",
+          "files": [
+            "frontends/ui/src/features/chat/components/AgentPrompt.tsx",
+            "frontends/ui/src/features/chat/hooks/use-websocket-chat.ts"
+          ]
+        },
+        {
+          "n": 2,
+          "from": "chat-ui",
+          "to": "fastapi-server",
+          "title": "WebSocket → NAT chat workflow",
+          "detail": "fastapi-server dispatches to the registered NAT workflow 'chat_researcher' (in-process for sync chat; the async job path is flow 2). Auth middleware + JWT validator run first.",
+          "files": [
+            "frontends/aiq_api/src/aiq_api/plugin.py",
+            "frontends/aiq_api/src/aiq_api/register.py",
+            "frontends/aiq_api/src/aiq_api/auth/middleware.py"
+          ]
+        },
+        {
+          "n": 3,
+          "from": "fastapi-server",
+          "to": "chat-researcher",
+          "title": "Orchestrator entry",
+          "detail": "ChatResearcherAgent.run(state) enters at intent_classifier node. State is loaded from AIQ_CHECKPOINT_DB via get_checkpointer (MemorySaver in tests, Postgres in prod).",
+          "files": [
+            "src/aiq_agent/agents/chat_researcher/agent.py",
+            "src/aiq_agent/common/callbacks.py"
+          ]
+        },
+        {
+          "n": 4,
+          "from": "chat-researcher",
+          "to": "intent-classifier",
+          "title": "Combined intent+meta+depth",
+          "detail": "Single LLM call produces IntentResult (intent, target, report_action, depth_decision, use_parent_report_context, meta_response). Prompt: intent_classification.j2.",
+          "files": [
+            "src/aiq_agent/agents/chat_researcher/nodes/intent_classifier.py",
+            "src/aiq_agent/agents/chat_researcher/prompts/intent_classification.j2"
+          ]
+        },
+        {
+          "n": 5,
+          "from": "chat-researcher",
+          "to": "shallow-researcher",
+          "title": "Route shallow_research",
+          "detail": "route_after_orchestration returns 'shallow_research' when depth_decision=='shallow'. Shallow researcher runs a bounded ReAct loop over filtered tools (data_sources filter applied by format_data_source_tools).",
+          "files": [
+            "src/aiq_agent/agents/shallow_researcher/agent.py",
+            "src/aiq_agent/common/data_sources.py"
+          ]
+        },
+        {
+          "n": 6,
+          "from": "shallow-researcher",
+          "to": "external-tools",
+          "title": "Tool calls (web/knowledge)",
+          "detail": "Searches hit tavily / exa / knowledge_layer (when selected). Each call emits IntermediateStep events via VerboseTraceCallback.",
+          "files": [
+            "sources/tavily_web_search/src/register.py",
+            "sources/knowledge_layer/src/register.py"
+          ]
+        },
+        {
+          "n": 7,
+          "from": "shallow-researcher",
+          "to": "common-lib",
+          "title": "Citation verification",
+          "detail": "verify_citations compares inline citations to the captured SourceRegistry; sanitize_report rewrites / drops unverifiable URLs.",
+          "files": [
+            "src/aiq_agent/common/citation_verification.py"
+          ]
+        },
+        {
+          "n": 8,
+          "from": "chat-researcher",
+          "to": "chat-ui",
+          "title": "should_escalate decision",
+          "detail": "If response lacks information / matches escalation keywords, deep_research is invoked (or clarifier if enabled). Otherwise the orchestrator returns the AIMessage to the WebSocket frame.",
+          "files": [
+            "src/aiq_agent/agents/chat_researcher/agent.py"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flow-deep-research-async",
+      "title": "User asks a complex question → deep research runs as async Dask job with SSE streaming",
+      "summary": "Submit → Dask task → ChatResearcher orchestrator → clarifier HITL → deep_researcher multi-phase pipeline → writer → citation verification → SSE-streamed report.",
+      "steps": [
+        {
+          "n": 1,
+          "from": "user",
+          "to": "chat-ui",
+          "title": "Ask deep question",
+          "detail": "UI sends POST /v1/jobs/async/submit with {workflow='chat_researcher', input={messages, data_sources, active_report_job_id?}}.",
+          "files": [
+            "frontends/aiq_api/src/aiq_api/routes/jobs.py",
+            "frontends/ui/src/features/chat/hooks/use-deep-research.ts"
+          ]
+        },
+        {
+          "n": 2,
+          "from": "fastapi-server",
+          "to": "postgres",
+          "title": "Create JobStore record",
+          "detail": "JobStore (NAT) inserts job row in aiq_jobs; returns job_id. Status=SUBMITTED.",
+          "files": [
+            "deploy/compose/init-db.sql"
+          ]
+        },
+        {
+          "n": 3,
+          "from": "fastapi-server",
+          "to": "dask-cluster",
+          "title": "Submit Dask task",
+          "detail": "jobs.submit enqueues jobs.runner.run as a Dask task; the aiq-agent container hosts an in-process scheduler+workers (DASK_NWORKERS=1, DASK_NTHREADS=4).",
+          "files": [
+            "frontends/aiq_api/src/aiq_api/jobs/submit.py",
+            "deploy/compose/docker-compose.yaml"
+          ]
+        },
+        {
+          "n": 4,
+          "from": "dask-cluster",
+          "to": "jobs-runner",
+          "title": "Run agent workflow under asyncio",
+          "detail": "jobs.runner.run resolves the workflow class from the registry, instantiates ChatResearcherAgent with job-scoped kwargs, runs it under asyncio. CancellationMonitor polls every 1s for INTERRUPTED.",
+          "files": [
+            "frontends/aiq_api/src/aiq_api/jobs/runner.py"
+          ]
+        },
+        {
+          "n": 5,
+          "from": "jobs-runner",
+          "to": "callbacks-bridge",
+          "title": "AgentEventCallback wires SSE",
+          "detail": "Callback translates LangChain lifecycle events into NAT IntermediateStep SSE events and pushes them into EventStore; AgentEventCallback also tracks discovered_urls/cited_urls per job.",
+          "files": [
+            "frontends/aiq_api/src/aiq_api/jobs/callbacks.py"
+          ]
+        },
+        {
+          "n": 6,
+          "from": "jobs-runner",
+          "to": "chat-researcher",
+          "title": "Orchestrator runs (intent_classifier → clarifier → deep_research)",
+          "detail": "Intent classifier routes to clarifier (intent=research, depth=deep). Clarifier produces a plan and asks HITL approval (channeled through the WebSocket escalation signal _job_escalation_message). Once approved, deep_research_fn is invoked with DeepResearchAgentState(messages=[HumanMessage(query)], clarifier_result=plan, ...).",
+          "files": [
+            "src/aiq_agent/agents/chat_researcher/agent.py",
+            "src/aiq_agent/agents/clarifier/agent.py",
+            "src/aiq_agent/agents/deep_researcher/agent.py"
+          ]
+        },
+        {
+          "n": 7,
+          "from": "deep-researcher",
+          "to": "common-lib",
+          "title": "Build DeepAgents runtime + middleware",
+          "detail": "build_deep_research_middleware_set + build_deep_research_tool_set + build_deep_research_subagents from factory.py. SourceRoutingGuardMiddleware forces source-router first; SourceRegistryMiddleware captures discovered URLs.",
+          "files": [
+            "src/aiq_agent/agents/deep_researcher/factory.py",
+            "src/aiq_agent/agents/deep_researcher/custom_middleware.py"
+          ]
+        },
+        {
+          "n": 8,
+          "from": "deep-researcher",
+          "to": "external-tools",
+          "title": "Researcher subagents batch source-tool calls",
+          "detail": "Per max_source_tool_batch_size, batch tavily/exa/scholar/duckduckgo/polymarket/knowledge_layer calls; max_concurrent_source_tool_calls caps parallelism; max_research_concurrency caps accepted ResearchQuery items per run_research_batch.",
+          "files": [
+            "src/aiq_agent/agents/deep_researcher/tools/source_tool_batching.py",
+            "src/aiq_agent/agents/deep_researcher/tools/research.py"
+          ]
+        },
+        {
+          "n": 9,
+          "from": "deep-researcher",
+          "to": "common-lib",
+          "title": "Citation verification post-processing",
+          "detail": "verify_citations (built from SourceRegistryMiddleware) compares inline citations to actually-returned URLs; sanitize_report removes unverifiable / unsafe URLs.",
+          "files": [
+            "src/aiq_agent/common/citation_verification.py"
+          ]
+        },
+        {
+          "n": 10,
+          "from": "deep-researcher",
+          "to": "jobs-runner",
+          "title": "Writer writes /shared/output.md",
+          "detail": "writer subagent writes final markdown to /shared/output.md. DeepResearcherAgent.run extracts it and returns the final AIMessage.",
+          "files": [
+            "src/aiq_agent/agents/deep_researcher/agent.py",
+            "src/aiq_agent/agents/deep_researcher/prompts/writer.j2"
+          ]
+        },
+        {
+          "n": 11,
+          "from": "jobs-runner",
+          "to": "postgres",
+          "title": "JobStore → SUCCESS",
+          "detail": "Status updated; final report stored (encrypted via ContentEncryptionManager when enabled). EventStore streams job.status {SUCCESS} to SSE.",
+          "files": [
+            "frontends/aiq_api/src/aiq_api/jobs/runner.py",
+            "frontends/aiq_api/src/aiq_api/jobs/crypto.py"
+          ]
+        },
+        {
+          "n": 12,
+          "from": "event-store",
+          "to": "chat-ui",
+          "title": "SSE terminal job.status + report",
+          "detail": "UI receives terminal job.status and fetches the final report from /v1/jobs/async/job/{id}/report (or replayed events).",
+          "files": [
+            "frontends/ui/src/features/chat/hooks/use-websocket-chat.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flow-knowledge-ingestion",
+      "title": "Operator ingests documents → knowledge layer → agents retrieve them",
+      "summary": "Upload documents via /knowledge/documents → chosen backend ingests → base retriever exposes chunks → shallow/deep researchers query the collection.",
+      "steps": [
+        {
+          "n": 1,
+          "from": "user",
+          "to": "fastapi-server",
+          "title": "POST /knowledge/documents",
+          "detail": "multipart upload with collection name, optional file_summary; routes/documents.py dispatches to the configured backend's BaseIngestor.",
+          "files": [
+            "frontends/aiq_api/src/aiq_api/routes/documents.py"
+          ]
+        },
+        {
+          "n": 2,
+          "from": "fastapi-server",
+          "to": "knowledge-layer",
+          "title": "submit_job (async)",
+          "detail": "BaseIngestor.submit_job returns an IngestionJobStatus; a background thread polls and updates FileProgress.",
+          "files": [
+            "sources/knowledge_layer/src/__init__.py",
+            "sources/knowledge_layer/src/foundational_rag/adapter.py"
+          ]
+        },
+        {
+          "n": 3,
+          "from": "knowledge-layer",
+          "to": "rag-server",
+          "title": "Out-of-band ingestion",
+          "detail": "foundational_rag adapter uploads files to rag-ingest endpoint; opensearch adapter writes to OpenSearch indices; llamaindex adapter parses + embeds + persists in ChromaDB.",
+          "files": [
+            "sources/knowledge_layer/src/foundational_rag/adapter.py",
+            "sources/knowledge_layer/src/opensearch/adapter.py",
+            "sources/knowledge_layer/src/llamaindex/adapter.py"
+          ]
+        },
+        {
+          "n": 4,
+          "from": "user",
+          "to": "chat-ui",
+          "title": "Ask a research question with knowledge backend selected",
+          "detail": "UI selects the collection as a data_source; submits through the chat-researcher flow.",
+          "files": [
+            "frontends/ui/src/features/chat/components/AgentPrompt.tsx"
+          ]
+        },
+        {
+          "n": 5,
+          "from": "chat-researcher",
+          "to": "knowledge-layer",
+          "title": "knowledge_retrieval tool",
+          "detail": "knowledge_retrieval tool calls BaseRetriever.retrieve(query) → returns RetrievalResult with Chunk[] or empty list. Normalize maps server response → universal Chunk format.",
+          "files": [
+            "sources/knowledge_layer/src/register.py",
+            "src/aiq_agent/knowledge/base.py"
+          ]
+        },
+        {
+          "n": 6,
+          "from": "knowledge-layer",
+          "to": "common-lib",
+          "title": "Citation verification runs over retrieved chunks",
+          "detail": "Chunks flow into SourceRegistryMiddleware → verify_citations flags unverifiable sources.",
+          "files": [
+            "src/aiq_agent/common/citation_verification.py"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flow-report-followup",
+      "title": "User asks 'tell me more about section 2' against an existing report",
+      "summary": "Intent classifier recognises report follow-up → bounded report_ask LLM call against the parent report (or async report_edit child job).",
+      "steps": [
+        {
+          "n": 1,
+          "from": "user",
+          "to": "chat-ui",
+          "title": "Follow-up question",
+          "detail": "UI sends the follow-up with the parent report's job_id attached as active_report_job_id.",
+          "files": [
+            "frontends/ui/src/features/chat/components/AgentPrompt.tsx"
+          ]
+        },
+        {
+          "n": 2,
+          "from": "chat-ui",
+          "to": "chat-researcher",
+          "title": "route_after_orchestration → report_ask",
+          "detail": "Intent classifier returns target='report', report_action='ask'; orchestrator routes to report_ask_node (skipping shallow/deep entirely).",
+          "files": [
+            "src/aiq_agent/agents/chat_researcher/agent.py"
+          ]
+        },
+        {
+          "n": 3,
+          "from": "chat-researcher",
+          "to": "report-rewriter",
+          "title": "_answer_from_report_context",
+          "detail": "report_ask_fn builds a bounded prompt: 'Answer using only the parent report and source summary below…' and runs a single LLM call capped at _REPORT_ASK_TIMEOUT_S=120s.",
+          "files": [
+            "src/aiq_agent/agents/chat_researcher/register.py"
+          ]
+        },
+        {
+          "n": 4,
+          "from": "report-rewriter",
+          "to": "chat-ui",
+          "title": "Bounded answer streams back",
+          "detail": "If the source_summary doesn't cover the question, the response explicitly says 'the report does not contain enough information'. Otherwise the answer is returned with preserved citations.",
+          "files": [
+            "src/aiq_agent/agents/chat_researcher/register.py"
+          ]
+        }
+      ],
+      "evidence": [
+        "src/aiq_agent/agents/chat_researcher/register.py",
+        "src/aiq_agent/agents/chat_researcher/agent.py"
+      ]
+    },
+    {
+      "id": "flow-report-edit",
+      "title": "User asks to edit the report (e.g. 'shorten the executive summary')",
+      "summary": "Intent classifier routes to report_edit; async path submits a Dask child job; inline path rewrites last_report_markdown in the chat session.",
+      "steps": [
+        {
+          "n": 1,
+          "from": "user",
+          "to": "chat-ui",
+          "title": "Send edit request",
+          "detail": "Intent classifier detects report_action='edit'; orchestrator routes to report_edit_node.",
+          "files": [
+            "src/aiq_agent/agents/chat_researcher/agent.py"
+          ]
+        },
+        {
+          "n": 2,
+          "from": "chat-researcher",
+          "to": "report-rewriter",
+          "title": "Async child job (web path)",
+          "detail": "report_edit_job_submitter creates a Dask task running ReportRewriterAgent; returns a job_id; orchestrator emits a structured _job_escalation_message(kind='report_edit', job_id).",
+          "files": [
+            "src/aiq_agent/agents/chat_researcher/agent.py",
+            "src/aiq_agent/agents/report_rewriter/agent.py"
+          ]
+        },
+        {
+          "n": 3,
+          "from": "chat-researcher",
+          "to": "report-rewriter",
+          "title": "Inline edit (CLI / dev path)",
+          "detail": "report_edit_fn(state) invokes the rewriter in-process; the revised markdown overwrites last_report_markdown so subsequent follow-ups operate on the edited copy.",
+          "files": [
+            "src/aiq_agent/agents/chat_researcher/agent.py"
+          ]
+        },
+        {
+          "n": 4,
+          "from": "report-rewriter",
+          "to": "chat-ui",
+          "title": "Edited report streamed back",
+          "detail": "Either path: edited report streams to UI through SSE / WebSocket; chat-ui displays it and updates active_report_job_id / last_report_markdown.",
+          "files": [
+            "frontends/ui/src/features/chat/hooks/use-deep-research.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flow-content-encryption",
+      "title": "Operator enables content encryption → per-job DEK seals long-form outputs",
+      "summary": "Operator sets AIQ_CONTENT_ENCRYPTION=true; jobs.runner acquires a JobContentCipher (DEK wrapped against Vault Transit, cached). All job output writes go through encrypt_job_output_text; reads via decrypt_job_output_text.",
+      "steps": [
+        {
+          "n": 1,
+          "from": "user",
+          "to": "fastapi-server",
+          "title": "Operator enables AIQ_CONTENT_ENCRYPTION=true",
+          "detail": "On startup, ContentEncryptionManager.check_readiness probes Vault Transit (or static dev key fallback).",
+          "files": [
+            "frontends/aiq_api/src/aiq_api/jobs/crypto.py"
+          ]
+        },
+        {
+          "n": 2,
+          "from": "fastapi-server",
+          "to": "content-crypto",
+          "title": "JobContentCipher minted per job",
+          "detail": "create_job_cipher(identity) → generates a random DEK → wraps it with Vault Transit → returns WrappedDEK.",
+          "files": [
+            "frontends/aiq_api/src/aiq_api/jobs/crypto.py"
+          ]
+        },
+        {
+          "n": 3,
+          "from": "jobs-runner",
+          "to": "content-crypto",
+          "title": "Encrypt long-form outputs",
+          "detail": "encrypt_job_output_text(report_md) and encrypt_job_event_field_text(citations) before they land in the DB.",
+          "files": [
+            "frontends/aiq_api/src/aiq_api/jobs/runner.py",
+            "frontends/aiq_api/src/aiq_api/jobs/crypto.py"
+          ]
+        },
+        {
+          "n": 4,
+          "from": "chat-ui",
+          "to": "content-crypto",
+          "title": "Decrypt on read",
+          "detail": "GET /v1/jobs/async/job/{id}/report → decrypt_job_output_text → return plaintext only over the authenticated channel.",
+          "files": [
+            "frontends/aiq_api/src/aiq_api/routes/jobs.py"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flow-tokenomics",
+      "title": "Operator runs a benchmark → tokenomics post-eval report",
+      "summary": "Evaluation harness drives an agent workflow with NAT profiler enabled → traces flow into nat_adapter.py → joined with pricing config → interactive HTML report.",
+      "steps": [
+        {
+          "n": 1,
+          "from": "user",
+          "to": "tokenomics",
+          "title": "Enable profiler + run eval",
+          "detail": "CLI sets AIQ_PROFILE_RUN_DIR; benchmark harness (e.g. freshqa-eval) runs the workflow with NAT profiler enabled.",
+          "files": [
+            "src/aiq_agent/tokenomics/README.md",
+            "frontends/benchmarks/freshqa/pyproject.toml",
+            "frontends/benchmarks/deepsearch_qa/pyproject.toml"
+          ]
+        },
+        {
+          "n": 2,
+          "from": "tokenomics",
+          "to": "common-lib",
+          "title": "Collect NAT profiler traces",
+          "detail": "nat_adapter.py reads NAT ExporterManager output (every LLM call, tool invocation, token count, timestamps).",
+          "files": [
+            "src/aiq_agent/tokenomics/nat_adapter.py",
+            "src/aiq_agent/tokenomics/profile.py"
+          ]
+        },
+        {
+          "n": 3,
+          "from": "tokenomics",
+          "to": "nim-llms",
+          "title": "Join with pricing config",
+          "detail": "pricing.py loads $/1k tokens per model from config; cost = sum(usage.prompt_tokens * prompt_price + usage.completion_tokens * completion_price).",
+          "files": [
+            "src/aiq_agent/tokenomics/pricing.py"
+          ]
+        },
+        {
+          "n": 4,
+          "from": "tokenomics",
+          "to": "user",
+          "title": "Render report",
+          "detail": "python -m aiq_agent.tokenomics.report writes a single-file HTML report (Overview / Cost / Latency / Tokens / Efficiency / Pricing / Per-Query tabs).",
+          "files": [
+            "src/aiq_agent/tokenomics/report/__main__.py"
+          ]
+        }
+      ]
+    }
+  ],
+  "docs": {
+    "systems": [
+      {
+        "type": "sphinx",
+        "config": "docs/source/conf.py",
+        "note": "NVIDIA AI-Q Blueprint"
+      }
+    ],
+    "key_pages": [
+      {
+        "path": "README.md",
+        "title": "NVIDIA AI-Q Blueprint",
+        "summary": "Top-level README: two-tier architecture, four frontends, async jobs, skills, profiling, evaluation harnesses, deployment via docker compose + Helm."
+      },
+      {
+        "path": "docs/source/architecture/overview.md",
+        "title": "Architecture Overview",
+        "summary": "Canonical description of the two-tier routing: IntentClassifier → shallow or clarifier→deep_researcher. Defines ChatResearcherState and the design decisions (LangGraph state machine, citation verification, evaluation-driven thresholds)."
+      },
+      {
+        "path": "docs/source/architecture/data-flow.md",
+        "title": "Data Flow",
+        "summary": "Sequence diagram for async jobs (POST /submit → Dask → SSE). Enumerates all SSE event types (workflow.start/end, llm.start/chunk/end, tool.start/end, artifact.update, job.status/error/heartbeat/cancelled/shutdown). Explains replay via last_event_id."
+      },
+      {
+        "path": "docs/source/architecture/agents/index.md",
+        "title": "Agents",
+        "summary": "Per-agent landing page; links to intent-classifier, clarifier, shallow-researcher, deep-researcher, sandbox."
+      },
+      {
+        "path": "docs/source/architecture/agents/intent-classifier.md",
+        "title": "Intent Classifier",
+        "summary": "Combined orchestration node: meta vs research, depth, target, report_action. Single LLM call."
+      },
+      {
+        "path": "docs/source/architecture/agents/clarifier.md",
+        "title": "Clarifier Agent",
+        "summary": "HITL plan generation before deep research."
+      },
+      {
+        "path": "docs/source/architecture/agents/shallow-researcher.md",
+        "title": "Shallow Researcher",
+        "summary": "Bounded ReAct loop with citation verification; 30-60s typical."
+      },
+      {
+        "path": "docs/source/architecture/agents/deep-researcher.md",
+        "title": "Deep Researcher",
+        "summary": "DeepAgents-based multi-phase pipeline with planner, researcher, writer subagents, source router middleware, sandbox + skills, citation verification."
+      },
+      {
+        "path": "docs/source/architecture/agents/sandbox.md",
+        "title": "Deep Research Sandbox Notes",
+        "summary": "Modal sandbox behavior and operational notes for the optional code-execution environment."
+      },
+      {
+        "path": "docs/source/integration/rest-api.md",
+        "title": "REST API",
+        "summary": "Reference for /v1/jobs/async/* endpoints, SSE event types, knowledge endpoints."
+      },
+      {
+        "path": "docs/source/get-started/developer-guide.md",
+        "title": "Developer Guide",
+        "summary": "Recommended reading order for first-time contributors."
+      },
+      {
+        "path": "docs/source/profiling/index.md",
+        "title": "Profiling and Cost Analysis",
+        "summary": "Tokenomics documentation: profiler integration, pricing config, HTML report tabs."
+      },
+      {
+        "path": "docs/source/extending/adding-a-tool.md",
+        "title": "Adding a Tool",
+        "summary": "How to register a new NAT function via @register_function, following the tavily_web_search pattern."
+      },
+      {
+        "path": "docs/source/extending/adding-a-data-source.md",
+        "title": "Adding a Data Source",
+        "summary": "How to add a new specialized tool/data source following the google_scholar_paper_search pattern."
+      },
+      {
+        "path": "docs/source/reference/knowledge-layer-sdk.md",
+        "title": "Knowledge Layer SDK Reference",
+        "summary": "Reference for BaseRetriever / BaseIngestor interfaces, Chunk schema, optional methods."
+      }
+    ],
+    "api": []
+  },
+  "risks": [
+    {
+      "area": "Citation verification dependency",
+      "risk": "verify_citations runs over a SourceRegistry that only captures URLs LangChain actually fired through tool calls. If a tool silently drops a URL or returns prose without structured results, the report can land in the chat with an inline citation that gets sanitised away (visible to the user as 'the citation has been removed').",
+      "evidence": [
+        "src/aiq_agent/common/citation_verification.py",
+        "src/aiq_agent/agents/deep_researcher/tools/source_registry.py"
+      ]
+    },
+    {
+      "area": "Async Dask job lifecycle",
+      "risk": "Dask is in-process (DASK_NWORKERS=1 by default). One long-running deep research job holds one Dask thread for several minutes; a user submitting many simultaneous deep jobs will queue, not parallelize, until operators raise DASK_NWORKERS. Single-container deployments with low memory can OOM-kill the worker; the ghost-job reaper then marks them FAILURE.",
+      "evidence": [
+        "deploy/compose/docker-compose.yaml",
+        "frontends/aiq_api/src/aiq_api/jobs/runner.py",
+        "docs/source/architecture/data-flow.md"
+      ]
+    },
+    {
+      "area": "Inline deep research in CLI",
+      "risk": "frontends/cli/cli.py runs deep_research inline (no async job). An LLM provider stall will block the whole CLI turn. The CLI doesn't have a CancellationMonitor path, so a hung deep run can only be killed by exiting the process.",
+      "evidence": [
+        "src/aiq_agent/agents/chat_researcher/agent.py",
+        "frontends/cli/cli.py"
+      ]
+    },
+    {
+      "area": "Sandbox + skills",
+      "risk": "DeepAgents sandbox defaults to disabled. When enabled via DeepResearchSandboxConfig, code execution happens in a Modal sandbox keyed by job_id; if the Modal token expires or the sandbox registry can't reach Modal, the agent raises mid-run and the user sees 'I ran into an error while producing that report'.",
+      "evidence": [
+        "src/aiq_agent/agents/deep_researcher/sandbox/config.py",
+        "src/aiq_agent/agents/deep_researcher/sandbox/registry.py",
+        "src/aiq_agent/agents/deep_researcher/agent.py"
+      ]
+    },
+    {
+      "area": "Knowledge layer backend coverage",
+      "risk": "Three backends (llamaindex / foundational_rag / opensearch) but the validation is split per-backend. Misconfigured opensearch credentials don't surface until the first retrieval call — there's no health_check on the worker startup path.",
+      "evidence": [
+        "sources/knowledge_layer/src/opensearch/adapter.py",
+        "sources/knowledge_layer/src/register.py",
+        "src/aiq_agent/knowledge/base.py"
+      ]
+    },
+    {
+      "area": "MCP provider lifecycle",
+      "risk": "mcp_auth is implemented as a sqlite object store for OAuth state. If sqlite is on a network volume with strict file-locking, preflight checks can deadlock, leaving the user with a stuck 'connecting…' banner in chat-ui.",
+      "evidence": [
+        "frontends/aiq_api/src/aiq_api/mcp_auth/sqlite_object_store.py",
+        "frontends/aiq_api/src/aiq_api/mcp_auth/preflight.py"
+      ]
+    },
+    {
+      "area": "Eval-driven defaults",
+      "risk": "Escalation thresholds, max_research_concurrency, max_source_tool_batch_size are tuned by benchmarks (FreshQA, DeepResearch Bench I/II). Operators copying an older config without re-tuning on their workloads can hit either runaway token spend or insufficient depth.",
+      "evidence": [
+        "src/aiq_agent/agents/deep_researcher/agent.py",
+        "src/aiq_agent/agents/deep_researcher/tools/source_tool_batching.py",
+        "frontends/benchmarks/freshqa/",
+        "frontends/benchmarks/deepsearch_qa/"
+      ]
+    },
+    {
+      "area": "Content encryption opt-in",
+      "risk": "AIQ_CONTENT_ENCRYPTION is off by default. Operators who don't enable it will store full reports + citation sources as plaintext in Postgres. Once enabled, key rotation is manual (re-wrap DEK against a new Vault key); there's no built-in rotation hook in crypto.py.",
+      "evidence": [
+        "frontends/aiq_api/src/aiq_api/jobs/crypto.py"
+      ]
+    },
+    {
+      "area": "DeepAgents custom middleware",
+      "risk": "custom_middleware.py includes ToolNameSanitizationMiddleware, SourceRoutingGuardMiddleware, TodoSuppressionMiddleware. Adding a new tool that returns non-standard content breaks EmptyContentFixMiddleware silently — symptoms appear as 'agent produced no messages' with no error in EventStore.",
+      "evidence": [
+        "src/aiq_agent/agents/deep_researcher/custom_middleware.py",
+        "src/aiq_agent/agents/deep_researcher/factory.py"
+      ]
+    },
+    {
+      "area": "Vault DEK cache",
+      "risk": "_DEKCache evicts by size only; a long-running job that re-wraps under churn could evict its DEK entry and force a Vault round-trip on the next encrypt_job_output_text. Acceptable for prod but degrades throughput under sustained load.",
+      "evidence": [
+        "frontends/aiq_api/src/aiq_api/jobs/crypto.py"
+      ]
+    }
+  ],
+  "rejected_alternatives": [
+    {
+      "decision": "Treat 'NVIDIA-AI-Blueprints/aiq' as the NeMo Agent Toolkit framework itself",
+      "why_rejected": "AI-Q is a downstream reference implementation that consumes NAT. The framework's plugin surface is described by 'NVIDIA/NeMo-Agent-Toolkit', not by this repo. This map describes AI-Q specifically.",
+      "evidence": [
+        "README.md",
+        "src/aiq_agent/agents/chat_researcher/register.py",
+        "docs/source/architecture/overview.md"
+      ]
+    },
+    {
+      "decision": "Inline deep research (no Dask job)",
+      "why_rejected": "Tested via frontends/cli/cli.py; works but blocks the CLI thread for 2-10 minutes per deep query and has no cancellation hook. Async Dask job is the production choice.",
+      "evidence": [
+        "src/aiq_agent/agents/chat_researcher/agent.py",
+        "docs/source/architecture/data-flow.md"
+      ]
+    },
+    {
+      "decision": "Skip the clarifier node for deep queries",
+      "why_rejected": "Without HITL plan approval, deep_researcher has to plan and request budget unilaterally; observed failures (per benchmark notes in benchmarks/) include runaway token spend on the planner pass. Clarifier adds one LLM round-trip but bounds the deep loop.",
+      "evidence": [
+        "src/aiq_agent/agents/clarifier/agent.py",
+        "docs/source/architecture/agents/clarifier.md"
+      ]
+    },
+    {
+      "decision": "Replace deterministic citation verification with LLM-only review",
+      "why_rejected": "Verification currently runs over an in-process SourceRegistry captured by SourceRegistryMiddleware; replacing it with a model call would make audit trails non-reproducible and reintroduce the class of hallucinated-URL bugs that citation verification exists to prevent.",
+      "evidence": [
+        "src/aiq_agent/common/citation_verification.py",
+        "src/aiq_agent/agents/deep_researcher/tools/source_registry.py"
+      ]
+    },
+    {
+      "decision": "Single 'unified' agent instead of orchestrator + 4 sub-agents",
+      "why_rejected": "The 5-agent split (chat_researcher orchestrator + clarifier + shallow + deep + report_rewriter) is what makes HITL plan approval, bounded shallow loops, and the report follow-up path tractable. A unified agent couldn't conditionally escalate without re-implementing the orchestrator inside it.",
+      "evidence": [
+        "src/aiq_agent/agents/chat_researcher/agent.py",
+        "docs/source/architecture/overview.md"
+      ]
+    },
+    {
+      "decision": "Use NAT's built-in JobStore only without aiq_api extension",
+      "why_rejected": "aiq_api adds report_edit child jobs, content encryption, MCP provider lifecycle, and WebSocket reconnect handling. None of these exist in upstream NAT.",
+      "evidence": [
+        "frontends/aiq_api/src/aiq_api/__init__.py",
+        "docs/source/integration/rest-api.md"
+      ]
+    }
+  ],
+  "evidence": {
+    "pipeline": "repo-recon → scaffold-lego → agent curation → extract-snippets → render-lego",
+    "graph_nodes": 7803,
+    "graph_edges": 17850,
+    "graph_communities": 441,
+    "files_in_repo": 818,
+    "languages": "python 55.4%, typescript 42.1%, shell 1.6%, javascript 0.5%",
+    "monorepo_packages": 13,
+    "docs_pages_scanned": 140,
+    "source_files_read": [
+      "README.md",
+      "docs/source/architecture/overview.md",
+      "docs/source/architecture/data-flow.md",
+      "docs/source/architecture/agents/index.md",
+      "src/aiq_agent/agents/chat_researcher/agent.py",
+      "src/aiq_agent/agents/chat_researcher/register.py",
+      "src/aiq_agent/agents/deep_researcher/agent.py",
+      "frontends/aiq_api/src/aiq_api/jobs/runner.py",
+      "deploy/compose/docker-compose.yaml",
+      "configs/config_web_frag.yml",
+      "sources/knowledge_layer/src/__init__.py",
+      "sources/knowledge_layer/src/register.py"
+    ],
+    "architecture_metadata": {
+      "flow_count": 7,
+      "node_count": 28,
+      "edge_count": 31,
+      "risk_count": 10,
+      "rejected_alternatives_count": 6
+    }
+  },
+  "snippets": {
+    "src/aiq_agent/agents/chat_researcher/agent.py": {
+      "lang": "python",
+      "total_lines": 559,
+      "github": "https://github.com/NVIDIA-AI-Blueprints/aiq/blob/c68751f28dd93926f9cfee667bbbe98c43fd59df/src/aiq_agent/agents/chat_researcher/agent.py",
+      "outline": [
+        {
+          "line": 70,
+          "text": "def _job_escalation_message",
+          "indent": 0
+        },
+        {
+          "line": 75,
+          "text": "class ChatResearcherAgent",
+          "indent": 0
+        },
+        {
+          "line": 89,
+          "text": "def __init__",
+          "indent": 2
+        },
+        {
+          "line": 147,
+          "text": "def _build_graph",
+          "indent": 2
+        },
+        {
+          "line": 150,
+          "text": "async def intent_classifier_node",
+          "indent": 4
+        },
+        {
+          "line": 153,
+          "text": "async def clarifier_node",
+          "indent": 4
+        },
+        {
+          "line": 193,
+          "text": "async def shallow_research_node",
+          "indent": 4
+        },
+        {
+          "line": 282,
+          "text": "async def deep_research_node",
+          "indent": 4
+        },
+        {
+          "line": 313,
+          "text": "type",
+          "indent": 12
+        },
+        {
+          "line": 379,
+          "text": "async def report_ask_node",
+          "indent": 4
+        },
+        {
+          "line": 390,
+          "text": "type",
+          "indent": 10
+        },
+        {
+          "line": 399,
+          "text": "async def report_edit_node",
+          "indent": 4
+        },
+        {
+          "line": 408,
+          "text": "type",
+          "indent": 12
+        },
+        {
+          "line": 425,
+          "text": "def route_after_orchestration",
+          "indent": 4
+        },
+        {
+          "line": 440,
+          "text": "def should_escalate",
+          "indent": 4
+        },
+        {
+          "line": 513,
+          "text": "async def run",
+          "indent": 2
+        },
+        {
+          "line": 555,
+          "text": "@property",
+          "indent": 2
+        },
+        {
+          "line": 556,
+          "text": "def graph",
+          "indent": 2
+        }
+      ],
+      "blocks": [
+        {
+          "from": 64,
+          "to": 203,
+          "code": "# JSON object rather than a prose sentence -- this keeps detection robust to wording/punctuation\n# changes. Mirrored by the UI parser in frontends/ui/src/features/chat/hooks/use-websocket-chat.ts.\n_ESCALATION_KIND_DEEP_RESEARCH = \"deep_research\"\n_ESCALATION_KIND_REPORT_EDIT = \"report_edit\"\n\n\ndef _job_escalation_message(kind: str, job_id: str) -> str:\n    \"\"\"Serialize an async-job escalation signal as a structured JSON payload.\"\"\"\n    return json.dumps({\"type\": \"job_escalation\", \"kind\": kind, \"job_id\": job_id})\n\n\nclass ChatResearcherAgent:\n    \"\"\"\n    Orchestrates the full chat research workflow.\n\n    Coordinates intent classification, depth routing, and research agents\n    to produce research results based on user queries.\n\n    The workflow:\n    1. Classify intent (meta vs research)\n    2. If meta → respond with meta chatter\n    3. If research → route to shallow or deep based on complexity\n    4. Optionally escalate from shallow to deep if results insufficient\n    \"\"\"\n\n    def __init__(\n        self,\n        intent_classifier_fn: Callable[[str], Awaitable[str]],\n        shallow_research_fn: Callable[[str], Awaitable[str]],\n        deep_research_fn: Callable[[str], Awaitable[str]],\n        clarifier_fn: Callable[\n            [ClarifierAgentState | list[BaseMessage]],\n            Awaitable[ClarifierResult],\n        ]\n        | None,\n        *,\n        enable_clarifier: bool = True,\n        enable_escalation: bool = True,\n        callbacks: list[BaseCallbackHandler] | None = None,\n        max_history: int = 5,\n        deep_research_job_submitter: Callable[[Any], Awaitable[str]] | None = None,\n        report_ask_fn: Callable[[ChatResearcherState], Awaitable[str]] | None = None,\n        report_edit_job_submitter: Callable[[ChatResearcherState], Awaitable[str]] | None = None,\n        report_edit_fn: Callable[[ChatResearcherState], Awaitable[str]] | None = None,\n        report_seed_files_fn: Callable[[ChatResearcherState], Awaitable[dict[str, Any] | None]] | None = None,\n        checkpointer: BaseCheckpointSaver | None = None,\n        validate_deep_research_tools_fn: Callable[[list[str] | None], tuple[bool, str]] | None = None,\n    ) -> None:\n        \"\"\"\n        Initialize the chat researcher agent.\n\n        Args:\n            intent_classifier_fn: Combined orchestration (intent + meta response + depth in one node)\n            shallow_research_fn: Function for shallow research\n            deep_research_fn: Function for deep research\n            clarifier_fn: Function for clarification\n            enable_clarifier: Whether to enable clarification\n            enable_escalation: Whether to escalate shallow to deep on low confidence\n            callbacks: Optional list of callback handlers\n            max_history: Maximum number of messages to keep in history\n            deep_research_job_submitter: Optional function to submit deep research as async job\n            report_ask_fn: Optional function to answer questions against the active parent report\n            report_edit_job_submitter: Optional function to submit report edit child jobs\n            checkpointer: Optional checkpointer for persistent state (defaults to MemorySaver)\n        \"\"\"\n        self.intent_classifier_fn = intent_classifier_fn\n        self.shallow_research_fn = shallow_research_fn\n        self.deep_research_fn = deep_research_fn\n        self.clarifier_fn = clarifier_fn\n        self.enable_clarifier = enable_clarifier\n        self.enable_escalation = enable_escalation\n        self.callbacks = callbacks or []\n        self.max_history = max_history\n        self.deep_research_job_submitter = deep_research_job_submitter\n        self.report_ask_fn = report_ask_fn\n        self.report_edit_job_submitter = report_edit_job_submitter\n        self.report_edit_fn = report_edit_fn\n        self.report_seed_files_fn = report_seed_files_fn\n        self.checkpointer = checkpointer\n        self.validate_deep_research_tools_fn = validate_deep_research_tools_fn\n\n        self._graph = self._build_graph()\n\n    def _build_graph(self) -> CompiledStateGraph:\n        \"\"\"Build the LangGraph workflow.\"\"\"\n\n        async def intent_classifier_node(state: ChatResearcherState) -> dict[str, Any]:\n            return await self.intent_classifier_fn(state)\n\n        async def clarifier_node(state: ChatResearcherState) -> dict[str, Any]:\n            original_query = get_latest_user_query(state.messages)\n\n            # Validate deep research tools before proceeding to clarifier\n            if self.validate_deep_research_tools_fn:\n                is_valid, error_msg = self.validate_deep_research_tools_fn(state.data_sources)\n                if not is_valid:\n                    logger.error(\"Deep research tools validation failed: %s\", error_msg)\n                    return Command(\n                        goto=END,\n                        update={\n                            \"messages\": [AIMessage(content=error_msg)],\n                            \"original_query\": original_query,\n                        },\n                    )\n\n            if self.enable_clarifier and not state.skip_clarifier:\n                if self.clarifier_fn is None:\n                    raise ValueError(\n                        \"enable_clarifier is True but clarifier_agent is not defined in config. \"\n                        \"Either add clarifier_agent to functions or set enable_clarifier: false.\"\n                    )\n                trimmed_messages: list[BaseMessage] = trim_message_history(state.messages, self.max_history)\n                available_docs = [doc.model_dump() for doc in (state.available_documents or [])]\n                clarifier_state = ClarifierAgentState(\n                    messages=trimmed_messages,\n                    data_sources=state.data_sources,\n                    available_documents=available_docs if available_docs else None,\n                )\n                result = await self.clarifier_fn(clarifier_state)\n\n                return Command(\n                    goto=\"deep_research\",\n                    update={\n                        \"clarifier_result\": result.clarifier_log,\n                        \"original_query\": original_query,\n                    },\n                )\n            return Command(goto=\"deep_research\", update={\"original_query\": original_query})\n\n        async def shallow_research_node(state: ChatResearcherState) -> dict[str, Any]:\n            trimmed_messages: list[BaseMessage] = trim_message_history(state.messages, self.max_history)\n\n            logger.debug(\n                \"shallow_research_node: ChatResearcherState.available_documents = %s\",\n                state.available_documents,\n            )\n\n            try:\n                shallow_state = ShallowResearchAgentState(\n                    messages=trimmed_messages,"
+        }
+      ]
+    },
+    "src/aiq_agent/common/citation_verification.py": {
+      "lang": "python",
+      "total_lines": 1447,
+      "github": "https://github.com/NVIDIA-AI-Blueprints/aiq/blob/c68751f28dd93926f9cfee667bbbe98c43fd59df/src/aiq_agent/common/citation_verification.py",
+      "outline": [
+        {
+          "line": 56,
+          "text": "@dataclass",
+          "indent": 0
+        },
+        {
+          "line": 57,
+          "text": "class SourceEntry",
+          "indent": 0
+        },
+        {
+          "line": 67,
+          "text": "def source_entries_from_parent_context",
+          "indent": 0
+        },
+        {
+          "line": 99,
+          "text": "@dataclass",
+          "indent": 0
+        },
+        {
+          "line": 100,
+          "text": "class CitationVerificationResult",
+          "indent": 0
+        },
+        {
+          "line": 108,
+          "text": "class EmptySourceRegistryError",
+          "indent": 0
+        },
+        {
+          "line": 111,
+          "text": "def __init__",
+          "indent": 2
+        },
+        {
+          "line": 141,
+          "text": "def _normalize_url",
+          "indent": 0
+        },
+        {
+          "line": 166,
+          "text": "def _parse_citation_key",
+          "indent": 0
+        },
+        {
+          "line": 181,
+          "text": "@dataclass",
+          "indent": 0
+        },
+        {
+          "line": 182,
+          "text": "class _ParsedURL",
+          "indent": 0
+        },
+        {
+          "line": 197,
+          "text": "class SourceRegistry",
+          "indent": 0
+        },
+        {
+          "line": 207,
+          "text": "def __init__",
+          "indent": 2
+        },
+        {
+          "line": 215,
+          "text": "def add",
+          "indent": 2
+        },
+        {
+          "line": 251,
+          "text": "def has_url",
+          "indent": 2
+        },
+        {
+          "line": 255,
+          "text": "@staticmethod",
+          "indent": 2
+        },
+        {
+          "line": 256,
+          "text": "def _pick_unique",
+          "indent": 2
+        },
+        {
+          "line": 275,
+          "text": "def resolve_url",
+          "indent": 2
+        },
+        {
+          "line": 350,
+          "text": "def has_citation_key",
+          "indent": 2
+        },
+        {
+          "line": 366,
+          "text": "def all_sources",
+          "indent": 2
+        },
+        {
+          "line": 370,
+          "text": "def clear",
+          "indent": 2
+        },
+        {
+          "line": 392,
+          "text": "def get_or_create_session_registry",
+          "indent": 0
+        },
+        {
+          "line": 412,
+          "text": "def set_session_registry",
+          "indent": 0
+        },
+        {
+          "line": 417,
+          "text": "def reset_session_registry",
+          "indent": 0
+        },
+        {
+          "line": 422,
+          "text": "def get_session_registry",
+          "indent": 0
+        },
+        {
+          "line": 436,
+          "text": "def register_source_parser",
+          "indent": 0
+        },
+        {
+          "line": 449,
+          "text": "def extract_sources_from_tool_result",
+          "indent": 0
+        },
+        {
+          "line": 502,
+          "text": "def _is_non_citable_status_output",
+          "indent": 0
+        },
+        {
+          "line": 545,
+          "text": "def _extract_title_for_url",
+          "indent": 0
+        },
+        {
+          "line": 578,
+          "text": "def _parse_generic_urls",
+          "indent": 0
+        },
+        {
+          "line": 604,
+          "text": "def _parse_knowledge_layer",
+          "indent": 0
+        },
+        {
+          "line": 662,
+          "text": "def _is_knowledge_citation",
+          "indent": 0
+        },
+        {
+          "line": 695,
+          "text": "def _format_registry_reference",
+          "indent": 0
+        },
+        {
+          "line": 705,
+          "text": "def _normalize_reference_title",
+          "indent": 0
+        },
+        {
+          "line": 719,
+          "text": "def _build_reference_title_index",
+          "indent": 0
+        },
+        {
+          "line": 767,
+          "text": "def _backfill_reference_target",
+          "indent": 0
+        },
+        {
+          "line": 785,
+          "text": "def _normalize_citation_syntax",
+          "indent": 0
+        },
+        {
+          "line": 793,
+          "text": "def _normalize_ordered_reference_lines",
+          "indent": 0
+        },
+        {
+          "line": 798,
+          "text": "def _reference_segment_has_target",
+          "indent": 0
+        },
+        {
+          "line": 812,
+          "text": "def _split_collapsed_source_line",
+          "indent": 0
+        },
+        {
+          "line": 842,
+          "text": "def _normalize_source_section_layout",
+          "indent": 0
+        },
+        {
+          "line": 857,
+          "text": "def extract_source_entries_from_report",
+          "indent": 0
+        },
+        {
+          "line": 895,
+          "text": "def report_has_citations",
+          "indent": 0
+        },
+        {
+          "line": 901,
+          "text": "def _inline_citation_numbers",
+          "indent": 0
+        },
+        {
+          "line": 906,
+          "text": "def _strip_inline_citations_not_in",
+          "indent": 0
+        },
+        {
+          "line": 915,
+          "text": "def _renumber_citations",
+          "indent": 0
+        },
+        {
+          "line": 949,
+          "text": "def verify_citations",
+          "indent": 0
+        },
+        {
+          "line": 1230,
+          "text": "@dataclass",
+          "indent": 0
+        },
+        {
+          "line": 1231,
+          "text": "class ReportSanitizationResult",
+          "indent": 0
+        },
+        {
+          "line": 1242,
+          "text": "def sanitize_report",
+          "indent": 0
+        },
+        {
+          "line": 1291,
+          "text": "def _replace_body_url",
+          "indent": 2
+        },
+        {
+          "line": 1309,
+          "text": "def _collapse_md_link",
+          "indent": 2
+        }
+      ],
+      "blocks": [
+        {
+          "from": 50,
+          "to": 189,
+          "code": "\n# ---------------------------------------------------------------------------\n# Data classes\n# ---------------------------------------------------------------------------\n\n\n@dataclass\nclass SourceEntry:\n    \"\"\"A single source captured from a tool call result.\"\"\"\n\n    url: str | None = None\n    title: str | None = None\n    citation_key: str | None = None\n    source_type: str = \"\"\n    tool_name: str = \"\"\n\n\ndef source_entries_from_parent_context(parent_context: str) -> list[SourceEntry]:\n    \"\"\"Parse durable parent-report source metadata into verification entries.\"\"\"\n    try:\n        payload = json.loads(parent_context)\n    except json.JSONDecodeError:\n        return []\n    if not isinstance(payload, dict) or not isinstance(payload.get(\"sources\"), list):\n        return []\n\n    entries: list[SourceEntry] = []\n    for source in payload[\"sources\"]:\n        if not isinstance(source, dict):\n            continue\n        url = source.get(\"url\")\n        citation_key = source.get(\"citation_key\")\n        url = url.strip() if isinstance(url, str) and url.strip() else None\n        citation_key = citation_key.strip() if isinstance(citation_key, str) and citation_key.strip() else None\n        if not (url or citation_key):\n            continue\n        title = source.get(\"title\")\n        entries.append(\n            SourceEntry(\n                url=url,\n                citation_key=citation_key,\n                title=title.strip() if isinstance(title, str) and title.strip() else None,\n                source_type=str(source.get(\"source_type\") or \"parent_report\"),\n                tool_name=str(source.get(\"tool_name\") or \"parent_report\"),\n            )\n        )\n    return entries\n\n\n@dataclass\nclass CitationVerificationResult:\n    \"\"\"Result of running verify_citations().\"\"\"\n\n    verified_report: str\n    removed_citations: list[dict] = field(default_factory=list)\n    valid_citations: list[dict] = field(default_factory=list)\n\n\nclass EmptySourceRegistryError(Exception):\n    \"\"\"Raised when no sources were captured during research.\"\"\"\n\n    def __init__(\n        self,\n        agent_type: str = \"research\",\n        unavailable_tools: list[str] | None = None,\n        available_count: int = 0,\n    ) -> None:\n        \"\"\"Build the empty-registry error with agent type and tool-availability context.\"\"\"\n        self.agent_type = agent_type\n        self.unavailable_tools = unavailable_tools or []\n        self.available_count = available_count\n        super().__init__(\n            f\"Research failed: no sources were captured during {agent_type}. \"\n            \"All tool calls may have failed or returned no results. \"\n            \"Please try again.\"\n        )\n\n\n_TRACKING_PARAMS = frozenset(\n    {\n        \"utm_source\",\n        \"utm_medium\",\n        \"utm_campaign\",\n        \"utm_term\",\n        \"utm_content\",\n        \"ref\",\n        \"source\",\n    }\n)\n\n\ndef _normalize_url(url: str) -> str:\n    \"\"\"Normalize a URL for comparison.\n\n    Lowercases scheme/host, strips trailing slash, removes fragments\n    and common tracking parameters.\n    \"\"\"\n    url = unescape(url).strip()\n    parsed = urlparse(url)\n    scheme = parsed.scheme.lower()\n    netloc = parsed.netloc.lower()\n    path = unquote(parsed.path).rstrip(\"/\") or \"/\"\n    # Remove tracking params\n    qs = parse_qs(parsed.query, keep_blank_values=True)\n    filtered_qs = {k: v for k, v in qs.items() if k.lower() not in _TRACKING_PARAMS}\n    query_str = \"&\".join(f\"{k}={v[0]}\" for k, v in sorted(filtered_qs.items()) if v)\n    return urlunparse((scheme, netloc, path, \"\", query_str, \"\"))\n\n\n# ---------------------------------------------------------------------------\n# Knowledge-layer fuzzy matching helpers\n# ---------------------------------------------------------------------------\n\n_PAGE_RE = re.compile(r\"(?:p\\.?|page)\\s*(\\d+)\", re.IGNORECASE)\n\n\ndef _parse_citation_key(key: str) -> tuple[str, int | None]:\n    \"\"\"Extract (filename, page_number) from a citation key.\n\n    Handles: \"report.pdf, p.15\", \"report.pdf, page 15\", \"report.pdf\"\n    \"\"\"\n    page_match = _PAGE_RE.search(key)\n    page = int(page_match.group(1)) if page_match else None\n    # Filename is everything before the page reference (or the whole key)\n    if page_match:\n        filename = key[: page_match.start()].rstrip(\", \").strip()\n    else:\n        filename = key.strip()\n    return filename, page\n\n\n@dataclass\nclass _ParsedURL:\n    \"\"\"Pre-parsed URL components cached at registration time.\"\"\"\n\n    host: str\n    path: str\n    path_segments: list[str]\n    query: dict[str, list[str]]\n    entry: SourceEntry"
+        }
+      ]
+    },
+    "frontends/aiq_api/src/aiq_api/routes/jobs.py": {
+      "lang": "python",
+      "total_lines": 2066,
+      "github": "https://github.com/NVIDIA-AI-Blueprints/aiq/blob/c68751f28dd93926f9cfee667bbbe98c43fd59df/frontends/aiq_api/src/aiq_api/routes/jobs.py",
+      "outline": [
+        {
+          "line": 68,
+          "text": "def _remove_existing_health_routes",
+          "indent": 0
+        },
+        {
+          "line": 83,
+          "text": "def _validate_artifact_store",
+          "indent": 0
+        },
+        {
+          "line": 90,
+          "text": "def _int_env",
+          "indent": 0
+        },
+        {
+          "line": 106,
+          "text": "def _sandbox_caps_configured",
+          "indent": 0
+        },
+        {
+          "line": 115,
+          "text": "def _agent_uses_sandbox",
+          "indent": 0
+        },
+        {
+          "line": 127,
+          "text": "async def _enforce_sandbox_concurrency",
+          "indent": 0
+        },
+        {
+          "line": 154,
+          "text": "class JobSubmitRequest",
+          "indent": 0
+        },
+        {
+          "line": 181,
+          "text": "@field_validator",
+          "indent": 2
+        },
+        {
+          "line": 182,
+          "text": "@classmethod",
+          "indent": 2
+        },
+        {
+          "line": 183,
+          "text": "def _input_not_blank",
+          "indent": 2
+        },
+        {
+          "line": 210,
+          "text": "def _source_ids_by_lowercase",
+          "indent": 0
+        },
+        {
+          "line": 221,
+          "text": "async def _get_agent_available_source_ids",
+          "indent": 0
+        },
+        {
+          "line": 268,
+          "text": "async def _validate_data_sources_for_agent",
+          "indent": 0
+        },
+        {
+          "line": 346,
+          "text": "async def _preflight_mcp_auth",
+          "indent": 0
+        },
+        {
+          "line": 364,
+          "text": "class JobStatusResponse",
+          "indent": 0
+        },
+        {
+          "line": 391,
+          "text": "class JobStateResponse",
+          "indent": 0
+        },
+        {
+          "line": 400,
+          "text": "class JobReportResponse",
+          "indent": 0
+        },
+        {
+          "line": 411,
+          "text": "class ReportEditRequest",
+          "indent": 0
+        },
+        {
+          "line": 428,
+          "text": "@field_validator",
+          "indent": 2
+        },
+        {
+          "line": 429,
+          "text": "@classmethod",
+          "indent": 2
+        },
+        {
+          "line": 430,
+          "text": "def _input_not_blank",
+          "indent": 2
+        },
+        {
+          "line": 440,
+          "text": "class ReportEditResponse",
+          "indent": 0
+        },
+        {
+          "line": 449,
+          "text": "class AgentInfo",
+          "indent": 0
+        },
+        {
+          "line": 456,
+          "text": "class AgentListResponse",
+          "indent": 0
+        },
+        {
+          "line": 462,
+          "text": "class DataSource",
+          "indent": 0
+        },
+        {
+          "line": 479,
+          "text": "async def register_job_routes",
+          "indent": 0
+        },
+        {
+          "line": 525,
+          "text": "@app.get",
+          "indent": 2
+        },
+        {
+          "line": 531,
+          "text": "async def liveness_check",
+          "indent": 2
+        },
+        {
+          "line": 550,
+          "text": "@app.get",
+          "indent": 2
+        },
+        {
+          "line": 556,
+          "text": "async def health_check",
+          "indent": 2
+        },
+        {
+          "line": 615,
+          "text": "@app.get",
+          "indent": 2
+        },
+        {
+          "line": 622,
+          "text": "async def list_agents",
+          "indent": 2
+        },
+        {
+          "line": 631,
+          "text": "@app.get",
+          "indent": 2
+        },
+        {
+          "line": 637,
+          "text": "async def list_data_sources",
+          "indent": 2
+        },
+        {
+          "line": 678,
+          "text": "@app.post",
+          "indent": 2
+        },
+        {
+          "line": 703,
+          "text": "async def submit_job",
+          "indent": 2
+        },
+        {
+          "line": 823,
+          "text": "@app.post",
+          "indent": 2
+        },
+        {
+          "line": 840,
+          "text": "async def edit_job_report",
+          "indent": 2
+        },
+        {
+          "line": 916,
+          "text": "@app.get",
+          "indent": 2
+        },
+        {
+          "line": 924,
+          "text": "async def get_job_status",
+          "indent": 2
+        },
+        {
+          "line": 936,
+          "text": "@app.get",
+          "indent": 2
+        },
+        {
+          "line": 946,
+          "text": "async def stream_job_events",
+          "indent": 2
+        },
+        {
+          "line": 957,
+          "text": "@app.get",
+          "indent": 2
+        },
+        {
+          "line": 964,
+          "text": "async def stream_job_events_from",
+          "indent": 2
+        },
+        {
+          "line": 975,
+          "text": "@app.post",
+          "indent": 2
+        },
+        {
+          "line": 985,
+          "text": "async def cancel_job",
+          "indent": 2
+        },
+        {
+          "line": 1009,
+          "text": "@app.get",
+          "indent": 2
+        },
+        {
+          "line": 1017,
+          "text": "async def get_job_state",
+          "indent": 2
+        },
+        {
+          "line": 1045,
+          "text": "@app.get",
+          "indent": 2
+        },
+        {
+          "line": 1052,
+          "text": "async def list_job_artifacts",
+          "indent": 2
+        },
+        {
+          "line": 1069,
+          "text": "@app.get",
+          "indent": 2
+        },
+        {
+          "line": 1076,
+          "text": "async def get_job_artifact_content",
+          "indent": 2
+        },
+        {
+          "line": 1114,
+          "text": "@app.get",
+          "indent": 2
+        },
+        {
+          "line": 1122,
+          "text": "async def get_job_report",
+          "indent": 2
+        },
+        {
+          "line": 1177,
+          "text": "def _find_stale_jobs",
+          "indent": 0
+        },
+        {
+          "line": 1220,
+          "text": "async def _reap_ghost_jobs",
+          "indent": 0
+        },
+        {
+          "line": 1282,
+          "text": "def _start_periodic_cleanup",
+          "indent": 0
+        },
+        {
+          "line": 1332,
+          "text": "async def stop_periodic_cleanup",
+          "indent": 0
+        },
+        {
+          "line": 1345,
+          "text": "async def _cleanup_old_events_loop",
+          "indent": 0
+        },
+        {
+          "line": 1382,
+          "text": "async def _run_event_cleanup",
+          "indent": 0
+        },
+        {
+          "line": 1395,
+          "text": "def _do_cleanup",
+          "indent": 2
+        },
+        {
+          "line": 1462,
+          "text": "async def _cancel_dask_task",
+          "indent": 0
+        },
+        {
+          "line": 1493,
+          "text": "def _extract_event_metadata",
+          "indent": 0
+        },
+        {
+          "line": 1502,
+          "text": "def _process_tool_start",
+          "indent": 0
+        },
+        {
+          "line": 1518,
+          "text": "def _process_tool_end",
+          "indent": 0
+        },
+        {
+          "line": 1541,
+          "text": "def _normalize_url",
+          "indent": 0
+        },
+        {
+          "line": 1563,
+          "text": "def _is_valid_url",
+          "indent": 0
+        },
+        {
+          "line": 1568,
+          "text": "def _process_artifact_update",
+          "indent": 0
+        },
+        {
+          "line": 1603,
+          "text": "async def _get_job_artifacts",
+          "indent": 0
+        },
+        {
+          "line": 1664,
+          "text": "async def _sse_generator",
+          "indent": 0
+        },
+        {
+          "line": 1694,
+          "text": "async def _sse_generator_postgres",
+          "indent": 0
+        },
+        {
+          "line": 1726,
+          "text": "def format_sse",
+          "indent": 2
+        },
+        {
+          "line": 1748,
+          "text": "def notification_handler",
+          "indent": 2
+        },
+        {
+          "line": 1912,
+          "text": "async def _sse_generator_polling",
+          "indent": 0
+        },
+        {
+          "line": 1945,
+          "text": "def format_sse",
+          "indent": 2
+        }
+      ],
+      "blocks": [
+        {
+          "from": 62,
+          "to": 201,
+          "code": "    from nat.builder.workflow_builder import WorkflowBuilder\n    from nat.front_ends.fastapi.fastapi_front_end_plugin_worker import FastApiFrontEndPluginWorker\n\nlogger = logging.getLogger(__name__)\n\n\ndef _remove_existing_health_routes(app: FastAPI) -> int:\n    \"\"\"Remove existing GET /health routes before installing AI-Q readiness.\"\"\"\n    existing_routes = [\n        route\n        for route in app.router.routes\n        if isinstance(route, APIRoute) and route.path == \"/health\" and \"GET\" in route.methods\n    ]\n    for route in existing_routes:\n        app.router.routes.remove(route)\n    if existing_routes:\n        logger.info(\"Replacing %d existing GET /health route(s) with AI-Q readiness\", len(existing_routes))\n    app.openapi_schema = None\n    return len(existing_routes)\n\n\ndef _validate_artifact_store(db_url: str) -> None:\n    \"\"\"Validate configured artifact storage during API startup.\"\"\"\n    from aiq_agent.agents.deep_researcher.sandbox.artifacts import build_artifact_store\n\n    build_artifact_store(db_url).validate()\n\n\ndef _int_env(name: str, default: int) -> int:\n    \"\"\"Read a non-negative integer ops knob from the environment.\n\n    A missing, non-integer, or negative value falls back to ``default`` so a\n    misconfigured cap can never silently invert into \"block all submissions\".\n    \"\"\"\n    try:\n        value = int(os.environ[name])\n    except (KeyError, ValueError):\n        return default\n    if value < 0:\n        logger.warning(\"%s=%d is negative; using default %d\", name, value, default)\n        return default\n    return value\n\n\ndef _sandbox_caps_configured() -> bool:\n    \"\"\"Whether an operator has opted into sandbox concurrency caps via env.\n\n    Default-off so the guard never adds a function-config lookup (or behavior change)\n    to submits unless caps are explicitly configured.\n    \"\"\"\n    return \"AIQ_MAX_SANDBOXES_PER_PRINCIPAL\" in os.environ or \"AIQ_MAX_SANDBOXES_GLOBAL\" in os.environ\n\n\ndef _agent_uses_sandbox(builder: Any, config_name: str) -> bool:\n    \"\"\"Return whether the agent's function config enables a sandbox.\"\"\"\n    try:\n        fn_config = builder.get_function_config(config_name)\n    except Exception:  # noqa: BLE001 - missing/odd config means \"no sandbox guard\"\n        return False\n    sandbox = getattr(fn_config, \"sandbox\", None)\n    if sandbox is None:\n        return False\n    return bool(getattr(sandbox, \"enabled\", True))\n\n\nasync def _enforce_sandbox_concurrency(db_url: str, principal: Any) -> None:\n    \"\"\"Reject submission when per-principal or global sandbox limits are reached.\n\n    Option A: enforced at the API submit path so cost is stopped before a Dask worker\n    spins up a sandbox. Counts fail open (None) so a query mismatch never blocks submits.\n    Configurable via AIQ_MAX_SANDBOXES_PER_PRINCIPAL / AIQ_MAX_SANDBOXES_GLOBAL.\n    \"\"\"\n    from ..jobs.access import count_active_jobs_for_owner\n    from ..jobs.access import count_active_jobs_global\n\n    per_principal = _int_env(\"AIQ_MAX_SANDBOXES_PER_PRINCIPAL\", 5)\n    global_cap = _int_env(\"AIQ_MAX_SANDBOXES_GLOBAL\", 50)\n    loop = asyncio.get_running_loop()\n\n    owner_count = await loop.run_in_executor(None, count_active_jobs_for_owner, db_url, principal)\n    if owner_count is not None and owner_count >= per_principal:\n        raise HTTPException(\n            429,\n            f\"Active job limit reached for this principal ({per_principal}). \"\n            \"Wait for running jobs to finish before submitting more.\",\n        )\n\n    global_count = await loop.run_in_executor(None, count_active_jobs_global, db_url)\n    if global_count is not None and global_count >= global_cap:\n        raise HTTPException(503, \"Server is at sandbox capacity; please retry shortly.\")\n\n\nclass JobSubmitRequest(BaseModel):\n    \"\"\"Request to submit an async job.\"\"\"\n\n    agent_type: str = Field(..., description=\"Agent type (e.g., 'deep_researcher')\")\n    input: str = Field(..., min_length=1, description=\"Input query for the agent\")\n    job_id: str | None = Field(\n        None,\n        pattern=r\"^[a-zA-Z0-9_-]+$\",\n        max_length=64,\n        description=\"Optional custom job ID (auto-generated if omitted)\",\n    )\n    expiry_seconds: int | None = Field(\n        None,\n        ge=600,\n        le=604800,\n        description=\"Job expiry in seconds (default from config, max 7 days)\",\n    )\n    data_sources: list[str] | None = Field(\n        None,\n        description=(\n            \"Optional data source IDs to target. Omit or set null to use all data-source tools \"\n            \"available to the chosen agent. When specific IDs are passed, unmapped utility tools \"\n            \"(e.g., 'think') remain available. Pass an empty list to run the agent with no \"\n            \"data-source tools; unmapped utility tools remain available.\"\n        ),\n    )\n\n    @field_validator(\"input\")\n    @classmethod\n    def _input_not_blank(cls, value: str) -> str:\n        stripped = value.strip()\n        if not stripped:\n            raise ValueError(\"Input must not be blank\")\n        return stripped\n\n\nJOB_SUBMIT_EXAMPLES: dict[str, dict] = {\n    \"default\": {\n        \"summary\": \"Default (all data sources)\",\n        \"value\": {\n            \"agent_type\": \"deep_researcher\",\n            \"input\": \"What are the latest advances in quantum computing?\",\n            \"expiry_seconds\": 86400,\n        },\n    },\n    \"scoped\": {\n        \"summary\": \"Scoped to specific data sources\",\n        \"value\": {"
+        }
+      ]
+    },
+    "frontends/ui/src/features/chat/components/AgentPrompt.tsx": {
+      "lang": "typescript",
+      "total_lines": 130,
+      "github": "https://github.com/NVIDIA-AI-Blueprints/aiq/blob/c68751f28dd93926f9cfee667bbbe98c43fd59df/frontends/ui/src/features/chat/components/AgentPrompt.tsx",
+      "outline": [
+        {
+          "line": 20,
+          "text": "export type ",
+          "indent": 0
+        },
+        {
+          "line": 22,
+          "text": "export interface AgentPromptProps ",
+          "indent": 0
+        },
+        {
+          "line": 26,
+          "text": "type",
+          "indent": 1
+        },
+        {
+          "line": 47,
+          "text": "export const AgentPrompt",
+          "indent": 0
+        },
+        {
+          "line": 48,
+          "text": "type",
+          "indent": 1
+        },
+        {
+          "line": 97,
+          "text": "const OptionsList",
+          "indent": 0
+        },
+        {
+          "line": 118,
+          "text": "const ResponseDisplay",
+          "indent": 0
+        }
+      ],
+      "blocks": [
+        {
+          "from": 14,
+          "to": 130,
+          "code": "import { Flex, Text } from '@/adapters/ui'\nimport { formatTime } from '@/shared/utils/format-time'\nimport { Chat } from '@/adapters/ui/icons'\nimport { MarkdownRenderer } from '@/shared/components/MarkdownRenderer'\nimport type { PromptType } from '../types'\n\nexport type { PromptType }\n\nexport interface AgentPromptProps {\n  /** Unique identifier for this prompt */\n  id: string\n  /** Type of prompt */\n  type: PromptType\n  /** Main content/question from the agent */\n  content: string\n  /** Options for choice prompts (displayed as list) */\n  options?: string[]\n  /** Placeholder text for text input prompts (not used - display only) */\n  placeholder?: string\n  /** Whether the prompt has been responded to */\n  isResponded?: boolean\n  /** The user's response (if already responded) */\n  response?: string\n  /** Callback when user responds (not used - display only) */\n  onRespond?: (promptId: string, response: string) => void\n  /** Timestamp (Date or ISO string from persisted state) */\n  timestamp?: Date | string\n}\n\n/**\n * Agent prompt component - display only.\n * User responds via the main chat input area.\n */\nexport const AgentPrompt: FC<AgentPromptProps> = ({\n  type: _type,\n  content,\n  options = [],\n  isResponded = false,\n  response,\n  timestamp,\n}) => {\n  return (\n    <Flex justify=\"start\" className=\"w-full\">\n      <Flex direction=\"col\" className=\"max-w-[85%]\">\n        <Flex\n          direction=\"col\"\n          gap=\"3\"\n          className=\"bg-surface-sunken-opaque border-base overflow-hidden break-words rounded-br-xl rounded-tl-xl rounded-tr-xl border p-4\"\n        >\n          {/* Agent icon and label */}\n          <Flex align=\"center\" gap=\"2\" className={isResponded ? 'opacity-75' : ''}>\n            <Chat className=\"text-secondary h-5 w-5\" />\n            <Text kind=\"label/semibold/sm\" className=\"text-secondary\">\n              {isResponded ? 'Agent received your input' : 'Agent needs your input'}\n            </Text>\n          </Flex>\n\n          {/* Content - rendered as markdown */}\n          <div className={`prose prose-sm max-w-none ${isResponded ? 'opacity-75' : ''}`}>\n            <MarkdownRenderer content={content} />\n          </div>\n\n          {/* Options list for choice prompts */}\n          {options.length > 0 && !isResponded && <OptionsList options={options} />}\n\n          {/* Response display (only shown after user responds) */}\n          {isResponded && <ResponseDisplay response={response} />}\n        </Flex>\n\n        {/* Timestamp outside bubble, right-aligned */}\n        {timestamp && (\n          <Text kind=\"body/regular/xs\" className=\"text-subtle mr-3 mt-1 self-end\">\n            {formatTime(timestamp)}\n          </Text>\n        )}\n      </Flex>\n    </Flex>\n  )\n}\n\n/**\n * Display options for choice prompts (read-only)\n */\nconst OptionsList: FC<{ options: string[] }> = ({ options }) => {\n  return (\n    <Flex direction=\"col\" gap=\"1\">\n      {options.map((option, index) => (\n        <Flex\n          key={index}\n          align=\"center\"\n          gap=\"2\"\n          className=\"bg-surface-raised border-base rounded-lg border p-2\"\n        >\n          <span className=\"text-subtle text-xs\">{index + 1}.</span>\n          <Text kind=\"body/regular/sm\">{option}</Text>\n        </Flex>\n      ))}\n    </Flex>\n  )\n}\n\n/**\n * Display the user's response after submission\n */\nconst ResponseDisplay: FC<{ response?: string }> = ({ response }) => {\n  if (!response) return null\n\n  return (\n    <Flex align=\"center\" gap=\"2\" className=\"bg-surface-raised border-base rounded-lg border p-2\">\n      <Chat className=\"text-subtle h-4 w-4\" />\n      <Text kind=\"body/regular/sm\" className=\"text-subtle\">\n        Your response: <span className=\"text-primary\">{response}</span>\n      </Text>\n    </Flex>\n  )\n}\n"
+        }
+      ]
+    }
+  },
+  "snippets_meta": {
+    "extracted_at": "2026-07-29T16:34:50.786Z",
+    "source": "curated subset of the full run, shipped so the code drawer is demonstrable",
+    "files": 4,
+    "missing": 0,
+    "missing_paths": [],
+    "embedded_lines": 537,
+    "max_lines_per_block": 140
+  }
+}

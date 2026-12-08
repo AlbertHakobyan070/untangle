@@ -1,0 +1,45 @@
+/* House palette (Ledger / Ledger Dark) on top of Material. */
+:root, [data-md-color-scheme="default"] {
+  --md-primary-fg-color: #2E2619;
+  --md-primary-fg-color--light: #6C6051;
+  --md-primary-fg-color--dark: #2E2619;
+  --md-primary-bg-color: #FAF6ED;
+  --md-accent-fg-color: #B26E10;
+  --md-default-bg-color: #F2ECDF;
+  --md-default-fg-color: #2E2619;
+  --md-default-fg-color--light: #6C6051;
+  --md-default-fg-color--lighter: #8E8170;
+  --md-default-fg-color--lightest: #D6CAB4;
+  --md-typeset-color: #2E2619;
+  --md-typeset-a-color: #B26E10;
+  --md-code-bg-color: #FCF9F2;
+  --md-code-fg-color: #2E2619;
+  --md-footer-bg-color: #2E2619;
+  --md-footer-bg-color--dark: #221E19;
+}
+[data-md-color-scheme="slate"] {
+  --md-hue: 30;
+  --md-primary-fg-color: #221E19;
+  --md-primary-bg-color: #EDE6DA;
+  --md-accent-fg-color: #E8A33D;
+  --md-default-bg-color: #161310;
+  --md-default-fg-color: #EDE6DA;
+  --md-default-fg-color--light: #A99F8F;
+  --md-default-fg-color--lighter: #7D7465;
+  --md-default-fg-color--lightest: #3A332A;
+  --md-typeset-color: #EDE6DA;
+  --md-typeset-a-color: #E8A33D;
+  --md-code-bg-color: #100E0B;
+  --md-code-fg-color: #EDE6DA;
+  --md-footer-bg-color: #100E0B;
+  --md-footer-bg-color--dark: #0B0907;
+}
+.md-header { box-shadow: none; border-bottom: 1px solid var(--md-default-fg-color--lightest); }
+.md-typeset h1, .md-typeset h2, .md-typeset h3 {
+  font-family: "IBM Plex Sans Condensed", "IBM Plex Sans", sans-serif;
+  font-weight: 600; letter-spacing: -.01em; color: var(--md-typeset-color);
+}
+.md-typeset table:not([class]) { border: 1px solid var(--md-default-fg-color--lightest); box-shadow: none; border-radius: 3px; }
+.md-typeset .md-button { border-radius: 3px; color: var(--md-accent-fg-color); border-color: var(--md-accent-fg-color); }
+.md-typeset .md-button--primary { background: var(--md-accent-fg-color); color: var(--md-default-bg-color); }
+.md-typeset .md-button:hover { background: var(--md-accent-fg-color); border-color: var(--md-accent-fg-color); color: var(--md-default-bg-color); }

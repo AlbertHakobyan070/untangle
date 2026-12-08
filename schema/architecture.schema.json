@@ -1,0 +1,184 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://hermes.local/schema/architecture.schema.json",
+  "title": "gb-run architecture map",
+  "description": "The agent-readable architecture of a repository. render-lego.mjs renders this to HTML; an agent building a feature reads it instead of re-deriving the codebase.",
+  "type": "object",
+  "required": ["schema_version", "repo", "lanes", "nodes"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "generator": { "type": "string" },
+    "generated_at": { "type": "string", "format": "date-time" },
+
+    "repo": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "owner": { "type": "string" },
+        "name": { "type": "string" },
+        "url": { "type": "string" },
+        "sha": { "type": "string", "description": "Commit the map describes. Re-map when this changes." },
+        "private": { "type": "boolean" },
+        "description": { "type": "string" }
+      }
+    },
+
+    "summary": {
+      "type": "string",
+      "description": "2-3 sentences: what the system is, and the one structural decision that shapes everything else."
+    },
+
+    "lanes": {
+      "type": "array",
+      "description": "Vertical columns, left to right, in the order a request travels.",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "title"],
+        "properties": { "id": { "type": "string" }, "title": { "type": "string" } }
+      }
+    },
+
+    "kinds": {
+      "type": "array",
+      "description": "Legend. Omit to derive from node.kind with default colours.",
+      "items": {
+        "type": "object",
+        "required": ["id", "label"],
+        "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "color": { "type": "string" } }
+      }
+    },
+
+    "nodes": {
+      "type": "array",
+      "description": "One box per component a person would name. Include actors — the map reads wrong without whoever starts the flows.",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "lane", "kind"],
+        "allOf": [
+          { "not": { "required": ["primary_path", "identity_key"] } }
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "description": "Stable component identity. Keep it unchanged while primary_path or identity_key is unchanged; never derive it from editable label prose." },
+          "primary_path": { "type": "string", "description": "Immutable identity anchor for a path-backed component. Use the exact repository-relative path with forward slashes, no leading ./, and no trailing slash. A move or rename intentionally creates a new identity." },
+          "identity_key": { "type": "string", "pattern": "^(builtin:[a-z0-9-]+|compose-service:[^:]+:[^:]+)$", "description": "Canonical generated identity for a conceptual or source-qualified component that has no unique repo path. Mutually exclusive with primary_path; compose path and service segments are URI-encoded." },
+          "label": { "type": "string", "description": "Short. The path or tech goes in sublabel." },
+          "sublabel": { "type": "string" },
+          "lane": { "type": "string", "description": "Must match a lanes[].id" },
+          "kind": { "type": "string", "enum": ["actor", "client", "service", "worker", "data", "shared", "external", "infra", "pipeline"] },
+          "files": { "type": "array", "items": { "type": "string" }, "description": "Repo-relative paths. Real ones only." },
+          "description": { "type": "string" },
+          "tech": { "type": "string" }
+        }
+      }
+    },
+
+    "edges": {
+      "type": "array",
+      "description": "Static structural connections, drawn faintly when no flow is selected.",
+      "items": {
+        "type": "object",
+        "required": ["from", "to"],
+        "properties": {
+          "from": { "type": "string" }, "to": { "type": "string" },
+          "kind": { "type": "string" }, "label": { "type": "string" },
+          "weight": { "type": "number", "description": "Set by scaffold-lego from graph/manifest evidence. Drives the renderer's 'weight' colour mode." },
+          "tone": {
+            "type": "string",
+            "enum": ["ok", "good", "warn", "risk", "bad", "error", "hot", "info", "cold", "legacy", "new"],
+            "description": "Your judgement about this connection, rendered in the 'intel' colour mode. Use it to mark hot paths, deprecated calls, risky coupling or unverified links. Omit when you have no judgement — a missing tone reads as neutral, which is honest."
+          },
+          "color": { "type": "string", "description": "Explicit CSS colour, overriding `tone`. Prefer `tone` so the map follows the active theme." }
+        }
+      }
+    },
+
+    "flows": {
+      "type": "array",
+      "description": "The deliverable. Each flow is one end-to-end thing the system does. 4-8 is the useful range.",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "steps"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string", "description": "Name it the way a user would: 'Place a bid', not 'BidService.handle'." },
+          "summary": { "type": "string" },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["n"],
+              "properties": {
+                "n": { "type": "integer", "minimum": 1 },
+                "from": { "type": "string", "description": "nodes[].id" },
+                "to": { "type": "string", "description": "nodes[].id" },
+                "title": { "type": "string", "description": "The actual call or action." },
+                "detail": { "type": "string", "description": "What data passes and why this step exists." },
+                "kind": { "type": "string", "description": "Same vocabulary as edges[].kind. Also drives the conveyor animation: sync calls animate fast and tight, queued/eventual work slow and sparse." },
+                "tone": { "type": "string", "description": "Same as edges[].tone — rendered in the 'intel' colour mode." },
+                "files": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          }
+        }
+      }
+    },
+
+    "docs": {
+      "type": "object",
+      "description": "Documentation harvested from the repo and used as evidence.",
+      "properties": {
+        "systems": { "type": "array", "items": { "type": "object", "properties": { "type": { "type": "string" }, "config": { "type": "string" }, "note": { "type": "string" } } } },
+        "key_pages": { "type": "array", "items": { "type": "object", "properties": { "path": { "type": "string" }, "title": { "type": "string" }, "summary": { "type": "string" } } } },
+        "api": { "type": "array", "items": { "type": "object", "properties": { "file": { "type": "string" }, "paths": { "type": "array", "items": { "type": "string" } } } } }
+      }
+    },
+
+    "risks": {
+      "type": "array",
+      "description": "Non-obvious invariants, ordering constraints and traps that would bite the next contributor.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "area": { "type": "string" }, "risk": { "type": "string" },
+          "evidence": {
+            "type": "array",
+            "description": "Repo-relative file paths ONLY, optionally with #L10-L40. Put the reasoning in `risk`, not here — extract-snippets resolves these against the source tree, and prose is skipped.",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+
+    "rejected_alternatives": {
+      "type": "array",
+      "description": "Structural calls you considered and did not take. Without these the next agent re-derives the same judgement from scratch, or quietly reverses it.",
+      "items": {
+        "type": "object",
+        "required": ["decision", "why_rejected"],
+        "properties": {
+          "decision": { "type": "string", "description": "The alternative, stated as if it had been chosen: 'give embeddings its own node'." },
+          "why_rejected": { "type": "string", "description": "What in the code made it wrong." },
+          "evidence": { "type": "array", "items": { "type": "string" }, "description": "Repo-relative paths, same rule as risks[].evidence." }
+        }
+      }
+    },
+
+    "evidence": {
+      "type": "object",
+      "description": "How the map was produced, so a reader can judge how much to trust it.",
+      "properties": {
+        "pipeline": { "type": "string" },
+        "graph_nodes": { "type": "integer" },
+        "graph_edges": { "type": "integer" },
+        "graph_communities": { "type": "integer" },
+        "files_in_repo": { "type": "integer" },
+        "languages": { "type": "string" },
+        "monorepo_packages": { "type": "integer" },
+        "docs_pages_scanned": { "type": "integer" },
+        "source_files_read": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

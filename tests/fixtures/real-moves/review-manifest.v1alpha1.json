@@ -1,0 +1,287 @@
+{
+  "schema_version": "untangle.real-move-corpus/v1alpha1",
+  "document_kind": "review_manifest",
+  "review_manifest_id": "sha256:6ec3a4dd227f41d85ddd933334657af8b8c671521ad1e0a9b706460c7986d6c7",
+  "content_id": "sha256:1f9aed8ca6a61030c7887602fb262b5ce8e380ba5ad671155f6a359327482951",
+  "classification": "internal_only",
+  "review_policy_version": "two-independent-reviews/v1",
+  "cases": [
+    {
+      "case_id": "synthetic-case-move-001",
+      "comparison_id": "synthetic-comparison-001",
+      "content_id": "sha256:1f9aed8ca6a61030c7887602fb262b5ce8e380ba5ad671155f6a359327482951",
+      "source_observation_ids": [
+        "sha256:ecd64c97d21652c7325c6beb4ecd4ad89540dd3a1bd23d9e1cdda723b034fa30"
+      ],
+      "target_observation_ids": [
+        "sha256:ec826c755033a23bde145725ba0561e8c83fd5ce9048b2126f471168b8bfeb69"
+      ],
+      "base_commit_object": {
+        "algorithm": "sha256",
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "head_commit_object": {
+        "algorithm": "sha256",
+        "value": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "proposed_assertion_digest": "sha256:1b34d7ccae5cb701ae4bdab474af4a6defeb607d310e11427fd429d4c77a5b44",
+      "evidence_basis_digests": [
+        "sha256:455413e3f811f4f741eec3a0f3b810d33f5b71beadc1f7d9238ab86e0a6765fc"
+      ],
+      "final_adjudication": {
+        "status": "confirmed",
+        "relation": {
+          "kind": "move"
+        },
+        "mappings": [
+          {
+            "source_observation_id": "sha256:ecd64c97d21652c7325c6beb4ecd4ad89540dd3a1bd23d9e1cdda723b034fa30",
+            "target_observation_id": "sha256:ec826c755033a23bde145725ba0561e8c83fd5ce9048b2126f471168b8bfeb69",
+            "transformations": {
+              "path_changed": true,
+              "name_changed": false,
+              "signature_changed": false,
+              "declaration_changed": false
+            }
+          }
+        ],
+        "reviewed_choice_set": [
+          {
+            "source_observation_id": "sha256:ecd64c97d21652c7325c6beb4ecd4ad89540dd3a1bd23d9e1cdda723b034fa30",
+            "target_observation_id": "sha256:ec826c755033a23bde145725ba0561e8c83fd5ce9048b2126f471168b8bfeb69"
+          }
+        ]
+      },
+      "reviewers": [
+        {
+          "reviewer_id": "synthetic-reviewer-a",
+          "decision_record_id": "sha256:2121212121212121212121212121212121212121212121212121212121212121",
+          "verdict": "confirm",
+          "conflict_declared": false,
+          "evidence_basis_digest": "sha256:455413e3f811f4f741eec3a0f3b810d33f5b71beadc1f7d9238ab86e0a6765fc",
+          "base_commit_object": {
+            "algorithm": "sha256",
+            "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "head_commit_object": {
+            "algorithm": "sha256",
+            "value": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          },
+          "source_observation_ids": [
+            "sha256:ecd64c97d21652c7325c6beb4ecd4ad89540dd3a1bd23d9e1cdda723b034fa30"
+          ],
+          "target_observation_ids": [
+            "sha256:ec826c755033a23bde145725ba0561e8c83fd5ce9048b2126f471168b8bfeb69"
+          ]
+        },
+        {
+          "reviewer_id": "synthetic-reviewer-b",
+          "decision_record_id": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+          "verdict": "confirm",
+          "conflict_declared": false,
+          "evidence_basis_digest": "sha256:455413e3f811f4f741eec3a0f3b810d33f5b71beadc1f7d9238ab86e0a6765fc",
+          "base_commit_object": {
+            "algorithm": "sha256",
+            "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "head_commit_object": {
+            "algorithm": "sha256",
+            "value": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          },
+          "source_observation_ids": [
+            "sha256:ecd64c97d21652c7325c6beb4ecd4ad89540dd3a1bd23d9e1cdda723b034fa30"
+          ],
+          "target_observation_ids": [
+            "sha256:ec826c755033a23bde145725ba0561e8c83fd5ce9048b2126f471168b8bfeb69"
+          ]
+        }
+      ],
+      "independence": {
+        "reviewer_ids_distinct": true,
+        "decision_records_distinct": true,
+        "conflicts_declared": true
+      }
+    },
+    {
+      "case_id": "synthetic-case-control-001",
+      "comparison_id": "synthetic-comparison-001",
+      "content_id": "sha256:1f9aed8ca6a61030c7887602fb262b5ce8e380ba5ad671155f6a359327482951",
+      "source_observation_ids": [
+        "sha256:bef4308c2b37799c7242e882029a032d35da6c13f653418a832d214c4a4f65eb"
+      ],
+      "target_observation_ids": [
+        "sha256:249898df4c540898cdb4727a91843e625dc919fd1322d93fe49ff6af00cd0029"
+      ],
+      "base_commit_object": {
+        "algorithm": "sha256",
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "head_commit_object": {
+        "algorithm": "sha256",
+        "value": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "proposed_assertion_digest": "sha256:23b3977abbaded8aef1f1d63eb17f44ea74d3f1b4544882649f98187de362506",
+      "evidence_basis_digests": [
+        "sha256:930648b28a8b812aff92b71cad91ac43d1d6c5e84e51c5384ef700703aa2189e"
+      ],
+      "final_adjudication": {
+        "status": "rejected",
+        "control": {
+          "kind": "delete_add"
+        },
+        "mappings": [
+          {
+            "source_observation_id": "sha256:bef4308c2b37799c7242e882029a032d35da6c13f653418a832d214c4a4f65eb",
+            "target_observation_id": "sha256:249898df4c540898cdb4727a91843e625dc919fd1322d93fe49ff6af00cd0029",
+            "transformations": {
+              "path_changed": true,
+              "name_changed": true,
+              "signature_changed": true,
+              "declaration_changed": true
+            }
+          }
+        ],
+        "reviewed_choice_set": [
+          {
+            "source_observation_id": "sha256:bef4308c2b37799c7242e882029a032d35da6c13f653418a832d214c4a4f65eb",
+            "target_observation_id": "sha256:249898df4c540898cdb4727a91843e625dc919fd1322d93fe49ff6af00cd0029"
+          }
+        ]
+      },
+      "reviewers": [
+        {
+          "reviewer_id": "synthetic-reviewer-c",
+          "decision_record_id": "sha256:2323232323232323232323232323232323232323232323232323232323232323",
+          "verdict": "reject",
+          "conflict_declared": false,
+          "evidence_basis_digest": "sha256:930648b28a8b812aff92b71cad91ac43d1d6c5e84e51c5384ef700703aa2189e",
+          "base_commit_object": {
+            "algorithm": "sha256",
+            "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "head_commit_object": {
+            "algorithm": "sha256",
+            "value": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          },
+          "source_observation_ids": [
+            "sha256:bef4308c2b37799c7242e882029a032d35da6c13f653418a832d214c4a4f65eb"
+          ],
+          "target_observation_ids": [
+            "sha256:249898df4c540898cdb4727a91843e625dc919fd1322d93fe49ff6af00cd0029"
+          ]
+        },
+        {
+          "reviewer_id": "synthetic-reviewer-d",
+          "decision_record_id": "sha256:2424242424242424242424242424242424242424242424242424242424242424",
+          "verdict": "reject",
+          "conflict_declared": false,
+          "evidence_basis_digest": "sha256:930648b28a8b812aff92b71cad91ac43d1d6c5e84e51c5384ef700703aa2189e",
+          "base_commit_object": {
+            "algorithm": "sha256",
+            "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "head_commit_object": {
+            "algorithm": "sha256",
+            "value": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          },
+          "source_observation_ids": [
+            "sha256:bef4308c2b37799c7242e882029a032d35da6c13f653418a832d214c4a4f65eb"
+          ],
+          "target_observation_ids": [
+            "sha256:249898df4c540898cdb4727a91843e625dc919fd1322d93fe49ff6af00cd0029"
+          ]
+        }
+      ],
+      "independence": {
+        "reviewer_ids_distinct": true,
+        "decision_records_distinct": true,
+        "conflicts_declared": true
+      }
+    },
+    {
+      "case_id": "synthetic-case-ambiguous-001",
+      "comparison_id": "synthetic-comparison-001",
+      "content_id": "sha256:1f9aed8ca6a61030c7887602fb262b5ce8e380ba5ad671155f6a359327482951",
+      "source_observation_ids": [
+        "sha256:bef4308c2b37799c7242e882029a032d35da6c13f653418a832d214c4a4f65eb"
+      ],
+      "target_observation_ids": [
+        "sha256:249898df4c540898cdb4727a91843e625dc919fd1322d93fe49ff6af00cd0029"
+      ],
+      "base_commit_object": {
+        "algorithm": "sha256",
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "head_commit_object": {
+        "algorithm": "sha256",
+        "value": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "proposed_assertion_digest": "sha256:bc4d5291adc9e7dc33cd1264fbaf9f236d501e9316a6e8d913945a2569427c5b",
+      "evidence_basis_digests": [
+        "sha256:c4fc21518c0c1760fc5f6420f9f937e063304bd6d4ff2cfccdfc8b8fe46d84ee"
+      ],
+      "final_adjudication": {
+        "status": "ambiguous",
+        "mappings": [],
+        "reviewed_choice_set": [
+          {
+            "source_observation_id": "sha256:bef4308c2b37799c7242e882029a032d35da6c13f653418a832d214c4a4f65eb",
+            "target_observation_id": "sha256:249898df4c540898cdb4727a91843e625dc919fd1322d93fe49ff6af00cd0029"
+          }
+        ]
+      },
+      "reviewers": [
+        {
+          "reviewer_id": "synthetic-reviewer-e",
+          "decision_record_id": "sha256:2525252525252525252525252525252525252525252525252525252525252525",
+          "verdict": "ambiguous",
+          "conflict_declared": false,
+          "evidence_basis_digest": "sha256:c4fc21518c0c1760fc5f6420f9f937e063304bd6d4ff2cfccdfc8b8fe46d84ee",
+          "base_commit_object": {
+            "algorithm": "sha256",
+            "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "head_commit_object": {
+            "algorithm": "sha256",
+            "value": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          },
+          "source_observation_ids": [
+            "sha256:bef4308c2b37799c7242e882029a032d35da6c13f653418a832d214c4a4f65eb"
+          ],
+          "target_observation_ids": [
+            "sha256:249898df4c540898cdb4727a91843e625dc919fd1322d93fe49ff6af00cd0029"
+          ]
+        },
+        {
+          "reviewer_id": "synthetic-reviewer-f",
+          "decision_record_id": "sha256:2626262626262626262626262626262626262626262626262626262626262626",
+          "verdict": "ambiguous",
+          "conflict_declared": false,
+          "evidence_basis_digest": "sha256:c4fc21518c0c1760fc5f6420f9f937e063304bd6d4ff2cfccdfc8b8fe46d84ee",
+          "base_commit_object": {
+            "algorithm": "sha256",
+            "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "head_commit_object": {
+            "algorithm": "sha256",
+            "value": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          },
+          "source_observation_ids": [
+            "sha256:bef4308c2b37799c7242e882029a032d35da6c13f653418a832d214c4a4f65eb"
+          ],
+          "target_observation_ids": [
+            "sha256:249898df4c540898cdb4727a91843e625dc919fd1322d93fe49ff6af00cd0029"
+          ]
+        }
+      ],
+      "independence": {
+        "reviewer_ids_distinct": true,
+        "decision_records_distinct": true,
+        "conflicts_declared": true
+      }
+    }
+  ],
+  "created_at": "2026-08-15T00:00:00Z",
+  "display_alias": "Synthetic WP15A review manifest",
+  "workflow_comment": "Distinct synthetic reviewer identifiers attest declared, not proven, independence."
+}

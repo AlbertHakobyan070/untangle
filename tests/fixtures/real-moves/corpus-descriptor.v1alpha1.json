@@ -1,0 +1,16 @@
+{
+  "schema_version": "untangle.real-move-corpus/v1alpha1",
+  "corpus_id": "sha256:21b28122c0b74a547c860a55ba1125f8fe41670217c06df989d43baaffb68be8",
+  "content_id": "sha256:1f9aed8ca6a61030c7887602fb262b5ce8e380ba5ad671155f6a359327482951",
+  "review_manifest_id": "sha256:6ec3a4dd227f41d85ddd933334657af8b8c671521ad1e0a9b706460c7986d6c7",
+  "semantic_policy_versions": {
+    "corpus_policy": "wp15/v1alpha1",
+    "review_policy": "two-independent-reviews/v1",
+    "path_policy": "canonical-nfc-repo-path/v1",
+    "signature_policy": "source-free-signature-digest/v1",
+    "relation_policy": "orthogonal-relation-adjudication/v1",
+    "completeness_policy": "three-axis-completeness/v1",
+    "eligibility_enumerator": "synthetic-endpoint-enumerator/v1"
+  },
+  "classification": "internal_only"
+}

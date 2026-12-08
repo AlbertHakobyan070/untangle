@@ -1,0 +1,7 @@
+{
+  "engine_root": "$HOME/repo-lego",
+  "runs_root": "$HOME/repo-lego-runs",
+  "clone_ref": "main",
+  "generated_by": "bin/pack-macos.mjs",
+  "source": "skills/"
+}

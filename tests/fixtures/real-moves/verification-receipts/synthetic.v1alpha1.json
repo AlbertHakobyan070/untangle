@@ -1,0 +1,141 @@
+{
+  "schema_version": "untangle.real-move-corpus/v1alpha1",
+  "document_kind": "verification_receipt",
+  "receipt_digest": "sha256:7f898d49fb735e8cf88a6902dd9c8262877a62f4f0bea9825fdb543089998bfd",
+  "classification": "internal_only",
+  "provenance_kind": "synthetic",
+  "repository_id": "synthetic:github:untangle-fixtures/synthetic-real-move",
+  "comparison_id": "synthetic-comparison-001",
+  "network_used": false,
+  "git": {
+    "version": "synthetic-fixture/no-git",
+    "config": {
+      "hooks": false,
+      "filters": false,
+      "lfs": false,
+      "submodules": false,
+      "credential_helpers": false,
+      "file_protocol": false
+    }
+  },
+  "allowed_transports": [
+    "https://github.com"
+  ],
+  "bare_store": {
+    "identity_digest": "sha256:2727272727272727272727272727272727272727272727272727272727272727",
+    "disk_bytes": 0
+  },
+  "resources": {
+    "fetched_pack_bytes": 0,
+    "fetched_object_bytes": 0,
+    "wall_time_seconds": 0,
+    "command_timeout_seconds": 900,
+    "disk_limit_bytes": 157286400
+  },
+  "command": {
+    "argv_digest": "sha256:2828282828282828282828282828282828282828282828282828282828282828",
+    "limits_digest": "sha256:2929292929292929292929292929292929292929292929292929292929292929",
+    "exit_code": 0,
+    "exit_state": "verified"
+  },
+  "objects": {
+    "base": {
+      "commit_object": {
+        "algorithm": "sha256",
+        "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "tree_object": {
+        "algorithm": "sha256",
+        "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    },
+    "head": {
+      "commit_object": {
+        "algorithm": "sha256",
+        "value": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "tree_object": {
+        "algorithm": "sha256",
+        "value": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      }
+    },
+    "blobs": [
+      {
+        "algorithm": "sha256",
+        "value": "6666666666666666666666666666666666666666666666666666666666666666"
+      },
+      {
+        "algorithm": "sha256",
+        "value": "9999999999999999999999999999999999999999999999999999999999999999"
+      },
+      {
+        "algorithm": "sha256",
+        "value": "1212121212121212121212121212121212121212121212121212121212121212"
+      },
+      {
+        "algorithm": "sha256",
+        "value": "1515151515151515151515151515151515151515151515151515151515151515"
+      }
+    ]
+  },
+  "spans": [
+    {
+      "observation_id": "sha256:ecd64c97d21652c7325c6beb4ecd4ad89540dd3a1bd23d9e1cdda723b034fa30",
+      "path": "src/legacy/tool.ts",
+      "blob_object": {
+        "algorithm": "sha256",
+        "value": "6666666666666666666666666666666666666666666666666666666666666666"
+      },
+      "declaration": {
+        "start_line": 10,
+        "end_line": 14,
+        "sha256": "sha256:7777777777777777777777777777777777777777777777777777777777777777"
+      },
+      "verified": true
+    },
+    {
+      "observation_id": "sha256:ec826c755033a23bde145725ba0561e8c83fd5ce9048b2126f471168b8bfeb69",
+      "path": "src/core/tool.ts",
+      "blob_object": {
+        "algorithm": "sha256",
+        "value": "9999999999999999999999999999999999999999999999999999999999999999"
+      },
+      "declaration": {
+        "start_line": 4,
+        "end_line": 8,
+        "sha256": "sha256:7777777777777777777777777777777777777777777777777777777777777777"
+      },
+      "verified": true
+    },
+    {
+      "observation_id": "sha256:bef4308c2b37799c7242e882029a032d35da6c13f653418a832d214c4a4f65eb",
+      "path": "src/old/deleted.ts",
+      "blob_object": {
+        "algorithm": "sha256",
+        "value": "1212121212121212121212121212121212121212121212121212121212121212"
+      },
+      "declaration": {
+        "start_line": 20,
+        "end_line": 22,
+        "sha256": "sha256:1313131313131313131313131313131313131313131313131313131313131313"
+      },
+      "verified": true
+    },
+    {
+      "observation_id": "sha256:249898df4c540898cdb4727a91843e625dc919fd1322d93fe49ff6af00cd0029",
+      "path": "src/new/added.ts",
+      "blob_object": {
+        "algorithm": "sha256",
+        "value": "1515151515151515151515151515151515151515151515151515151515151515"
+      },
+      "declaration": {
+        "start_line": 30,
+        "end_line": 33,
+        "sha256": "sha256:1616161616161616161616161616161616161616161616161616161616161616"
+      },
+      "verified": true
+    }
+  ],
+  "verified_at": "2026-08-15T00:00:00Z",
+  "workflow_comment": "Shape-only synthetic receipt; no command or network was executed."
+}

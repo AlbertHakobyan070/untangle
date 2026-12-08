@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Understanding {{REPO_NAME}} — understand-open-source report</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #161a22; --panel2: #1c2230; --text: #e6e9ef;
+    --muted: #9aa3b2; --accent: #7cc4ff; --accent2: #f6c177; --accent3: #76b900;
+    --rule: #262d3a; --code-bg: #0b0d12; --good: #5dd39e; --bad: #ef6f6c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 15px/1.55 -apple-system, "Segoe UI", Inter, system-ui, sans-serif;
+    margin: 0; -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 940px; margin: 0 auto; padding: 40px 28px 80px; }
+  header { border-bottom: 1px solid var(--rule); padding-bottom: 18px; margin-bottom: 32px; }
+  header .eyebrow {
+    color: var(--accent3); text-transform: uppercase; letter-spacing: 0.12em;
+    font-size: 11px; font-weight: 700;
+  }
+  header h1 { font-size: 30px; margin: 6px 0 4px; letter-spacing: -0.01em; }
+  header .meta { color: var(--muted); font-size: 13px; }
+  header .meta code { background: var(--panel2); padding: 1px 6px; border-radius: 4px; color: var(--accent); }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 999px;
+    font-size: 11px; background: var(--panel2); color: var(--muted); margin-left: 6px;
+  }
+  h2 {
+    font-size: 21px; margin: 36px 0 12px; padding-top: 12px;
+    border-top: 1px solid var(--rule); letter-spacing: -0.005em;
+  }
+  h3 { font-size: 16px; margin: 22px 0 8px; color: var(--accent); }
+  p { margin: 10px 0; }
+  .callout {
+    background: var(--panel); border-left: 3px solid var(--accent3);
+    padding: 12px 14px; border-radius: 4px; margin: 14px 0;
+  }
+  .callout.warn { border-left-color: var(--accent2); }
+  .callout.info { border-left-color: var(--accent); }
+  pre {
+    background: var(--code-bg); border: 1px solid var(--rule); border-radius: 6px;
+    padding: 12px 14px; overflow-x: auto;
+    font: 12.5px/1.45 ui-monospace, "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+    color: #d6dbe5;
+  }
+  code { font-family: ui-monospace, "Cascadia Mono", "JetBrains Mono", Consolas, monospace; font-size: 0.92em; }
+  p code, li code { background: var(--panel2); padding: 1px 5px; border-radius: 3px; color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+  ul { padding-left: 22px; } li { margin: 4px 0; }
+  .grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px; margin: 14px 0;
+  }
+  .card {
+    background: var(--panel); border: 1px solid var(--rule);
+    border-radius: 6px; padding: 12px 14px;
+  }
+  .card .k { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
+  .card .v { font-size: 16px; margin-top: 4px; }
+  footer {
+    margin-top: 60px; padding-top: 18px; border-top: 1px solid var(--rule);
+    color: var(--muted); font-size: 12px;
+  }
+  a { color: var(--accent); }
+  .vs {
+    background: var(--panel2); border: 1px solid var(--rule); border-radius: 6px;
+    padding: 12px 16px; margin: 14px 0;
+  }
+  .vs h4 { margin: 0 0 8px; color: var(--accent2); font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="eyebrow">understand-open-source · coding-app</div>
+  <h1>{{REPO_DISPLAY_NAME}} <span style="color: var(--muted); font-weight:400;">{{REPO_VERSION}}</span></h1>
+  <div class="meta">
+    Source: <code>{{REPO_SOURCE_PATH}}</code> &nbsp;·&nbsp;
+    {{FILE_COUNT}} files ({{ANALYZED_COUNT}} analyzed) &nbsp;·&nbsp;
+    {{NODE_COUNT}} graph nodes &nbsp;·&nbsp;
+    {{EDGE_COUNT}} graph edges &nbsp;·&nbsp;
+    {{COMMUNITY_COUNT}} communities
+    <span class="badge">Generated {{GENERATION_DATE}}</span>
+  </div>
+</header>
+
+<section>
+<h2>1 · What this repo is</h2>
+  <p>
+    {{ONE_PARAGRAPH_PLAIN_ENGLISH_SUMMARY}}
+  </p>
+  {{OPTIONAL_CALLOUT_WITH_KEY_INSIGHT}}
+</section>
+
+<section>
+<h2>2 · Architecture at a glance</h2>
+  <p>{{LAYOUT_INTRO_PARAGRAPH}}</p>
+
+  {{OPTIONAL_GRID_OF_LAYERS_OR_PACKAGES}}
+
+  {{OPTIONAL_TABLE_OF_SUBSYSTEMS}}
+
+  {{OPTIONAL_VS_BLOCK_FOR_ADVERTISED_VS_ACTUAL_ARCHITECTURE}}
+</section>
+
+<section>
+<h2>3 · The core abstractions</h2>
+
+{{REPEAT_FOR_EACH_GOD_NODE_OR_KEY_FILE:}}
+<h3>{{ABSTRACTION_NAME}} — {{ONE_LINE_ROLE}}</h3>
+  <p>{{WHAT_AND_WHY_PARAGRAPH}}</p>
+  <pre>{{SHORT_REAL_CODE_EXCERPT_FROM_$SRC}}</pre>
+  <p>{{ARCHITECTURAL_DECISIONS_AND_WHY_THIS_MATTERS}}</p>
+{{/REPEAT}}
+</section>
+
+<section>
+<h2>4 · How a typical flow works</h2>
+  <p>Trace <code>{{TYPICAL_INPUT_EXAMPLE}}</code>:</p>
+  <ol>
+    {{NUMBERED_TRACE_STEPS_THROUGH_REAL_FILES}}
+  </ol>
+  {{OPTIONAL_CALLOUT_WITH_DESIGN_RATIONALE}}
+</section>
+
+<section>
+<h2>5 · Where to start if you want to contribute / extend it</h2>
+  <table>
+    <tr><th>File</th><th>Why it matters</th></tr>
+    {{REPEAT_FOR_EACH_KEY_FILE:}}
+    <tr>
+      <td><code>{{RELATIVE_PATH}}</code></td>
+      <td>{{WHY_THIS_IS_THE_RIGHT_PLACE_TO_START}}</td>
+    </tr>
+    {{/REPEAT}}
+  </table>
+</section>
+
+<section>
+<h2>6 · Risks &amp; sharp edges (worth flagging)</h2>
+  <ul>
+    {{BULLETS: graph confidence, unfilled description-batches, external dep
+        surface, platform-specific gotchas, branch-pinning advice, anything
+        that would bite a future contributor}}
+  </ul>
+</section>
+
+<section>
+<h2>7 · Vault cross-references</h2>
+  <p>
+    {{WHATEVER_PERSONAL_RAG_AND_NOTEBOOKLM_NOTES_INFORMED_THIS_OR_NOTE_THAT_NONE_EXISTED}}
+  </p>
+</section>
+
+<footer>
+  Generated by the <code>understand-open-source</code> skill (coding-app variant) &nbsp;·&nbsp;
+  Pipeline: opensrc → graphify → read source → report
+</footer>
+
+</div>
+</body>
+</html>

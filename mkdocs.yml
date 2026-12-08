@@ -1,0 +1,50 @@
+site_name: Untangle
+site_description: Map a GitHub repository into an interactive architecture page plus agent-readable JSON.
+site_url: https://alberthakobyan070.github.io/untangle/
+repo_url: https://github.com/AlbertHakobyan070/untangle
+repo_name: AlbertHakobyan070/untangle
+edit_uri: edit/main/website/
+docs_dir: website
+copyright: MIT licensed · demo map of NVIDIA-AI-Blueprints/aiq (Apache-2.0)
+
+theme:
+  name: material
+  font:
+    text: IBM Plex Sans
+    code: IBM Plex Mono
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle: { icon: material/weather-night, name: Dark mode }
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle: { icon: material/weather-sunny, name: Light mode }
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - search.highlight
+
+extra_css:
+  - stylesheets/extra.css
+
+markdown_extensions:
+  - admonition
+  - tables
+  - attr_list
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - pymdownx.snippets:
+      base_path: ["."]
+      check_paths: true
+
+nav:
+  - Overview: index.md
+  - Getting started: getting-started.md
+  - Pipeline: pipeline.md
+  - Comparing commits: comparing-commits.md
+  - The map: the-map.md
+  - Configuration: configuration.md
+  - Real-move evaluation: real-move-evaluation.md
+  - Changelog: changelog.md
+  - Live demo: https://alberthakobyan070.github.io/untangle/demo/
